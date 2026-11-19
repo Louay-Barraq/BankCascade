@@ -1,0 +1,78 @@
+"""System 2 with a fake client: caching, retry, trust rule, routing of none_of_these."""
+
+import json
+
+from cascade.config import LLMConfig
+from cascade.data.labels import LabelInfo
+from cascade.llm.prompt import build_candidate_prompt, shuffle_candidates
+from cascade.llm.schema import NONE_LABEL
+from cascade.llm.system2 import System2
+
+NAMES = [f"label_{i}" for i in range(10)]
+LABELS = LabelInfo(NAMES, [n.replace("_", " ") for n in NAMES], [["ex a", "ex b"]] * 10)
+
+
+class FakeClient:
+    model = "fake"
+
+    def __init__(self, replies: list[str]) -> None:
+        self.replies = list(replies)
+        self.calls = 0
+
+    def chat_json(self, messages, schema, temperature, seed, max_tokens):
+        self.calls += 1
+        raw = self.replies.pop(0)
+        return raw, {"latency_ms": 10.0, "prompt_tokens": 100, "completion_tokens": 20}
+
+
+def _ans(label: str, conf: str = "high") -> str:
+    return json.dumps({"label": label, "confidence": conf, "rationale": "because"})
+
+
+def _s2(tmp_path, replies, **cfg) -> tuple[System2, FakeClient]:
+    client = FakeClient(replies)
+    return System2(LLMConfig(**cfg), client, LABELS, tmp_path, seed=0), client
+
+
+def test_trusted_answer_and_cache(tmp_path) -> None:
+    s2, client = _s2(tmp_path, [_ans("label_3")])
+    r = s2.classify("x1", "hello", [3, 1, 2, 4, 5])
+    assert r.label == 3 and r.trusted and r.valid and not r.none_of_these
+    assert r.est_cost_usd > 0
+    r2 = s2.classify("x1", "hello", [3, 1, 2, 4, 5])  # cached: no new call
+    assert client.calls == 1 and r2.label == 3
+
+
+def test_retry_then_valid(tmp_path) -> None:
+    s2, client = _s2(tmp_path, ["garbage", _ans("label_1")])
+    r = s2.classify("x2", "hi", [3, 1, 2, 4, 5])
+    assert client.calls == 2 and r.label == 1 and r.trusted and r.n_calls == 2
+
+
+def test_invalid_twice_is_untrusted(tmp_path) -> None:
+    s2, _ = _s2(tmp_path, ["garbage", _ans("label_9")])  # label_9 not a candidate
+    r = s2.classify("x3", "hi", [3, 1, 2, 4, 5])
+    assert not r.valid and not r.trusted and r.label is None
+
+
+def test_none_of_these_and_low_confidence_untrusted(tmp_path) -> None:
+    s2, _ = _s2(tmp_path, [_ans(NONE_LABEL), _ans("label_2", "low")])
+    r = s2.classify("x4", "a", [3, 1, 2, 4, 5])
+    assert r.none_of_these and not r.trusted and r.label is None
+    r = s2.classify("x5", "b", [3, 1, 2, 4, 5])
+    assert r.label == 2 and not r.trusted
+
+
+def test_self_consistency_majority(tmp_path) -> None:
+    s2, _ = _s2(tmp_path, [_ans("label_1"), _ans("label_2"), _ans("label_1")], n_samples=3)
+    r = s2.classify("x6", "c", [3, 1, 2, 4, 5])
+    assert r.label == 1 and r.trusted and r.labels == [1, 2, 1]
+
+
+def test_shuffle_deterministic_and_prompt_has_candidates() -> None:
+    a = shuffle_candidates([1, 2, 3, 4, 5], "item", 0)
+    assert a == shuffle_candidates([1, 2, 3, 4, 5], "item", 0)
+    assert sorted(a) == [1, 2, 3, 4, 5]
+    prompt = build_candidate_prompt("my card", a, LABELS)
+    assert all(NAMES[c] in prompt for c in a) and NONE_LABEL in prompt
+    assert "label_9" not in prompt

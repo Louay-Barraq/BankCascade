@@ -1,0 +1,4 @@
+# Overrides on top of default.yaml for the low-resource-start experiment.
+run_name: low_resource
+data:
+  initial_train_frac: 0.30

@@ -1,0 +1,65 @@
+# Task Backlog — banking77-cascade
+
+Status: `[ ]` todo · `[~]` in progress · `[x]` done. Owner: fill in initials. IDs map to PRD requirements.
+Rule: finish every P0 task of a milestone before starting P1/P2 tasks.
+
+**Schedule: 1 week (19 → 26 Nov 2026), see D-007.** Milestones are now days, not weeks.
+Long LLM runs (Ollama on CPU/M1 is ~2–10 s per call) must be started **overnight**, so the
+code that launches them has to be ready by the evening of the day listed.
+Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)** = future work in the report.
+
+## Milestone 0 — Repo setup (day 1, Thu 19 Nov)
+- [x] T0.1 Create repo skeleton per `TECHNICAL_SPEC.md` §3, `git init`, `.gitignore`, `pyproject.toml`, ruff, pytest. **Done when** `pytest` runs (0 tests OK).
+- [x] T0.2 `config.py`: pydantic settings loading `config/default.yaml` with CLI overrides.
+- [x] T0.3 `utils.py`: `set_seed`, `new_run_id`, run-folder creation (config + git hash), timer, logger.
+- [x] T0.4 Typer CLI skeleton with all commands from spec §11 (stubs).
+- [~] T0.5 Install Ollama + pull `qwen2.5:7b-instruct` and `qwen2.5:3b-instruct`; time one call of each. — Ollama installed; qwen2.5 7B/3B downloads in progress (slow network)
+
+## Milestone 1 — Data, System 1, feasibility (days 1–2, Thu 19 – Fri 20 Nov)
+- [x] T1.1 (FR-D1) `load_banking77()` with 3 fallbacks; asserts on sizes. Owner: __
+- [x] T1.2 (FR-D2..D5) `make_splits()`, save parquet, class-distribution log, `assert_disjoint`; `test_splits_no_leakage`. Owner: __
+- [x] T1.3 `labels.py`: id2label, readable descriptions, 2 train examples per label. Owner: __
+- [x] T1.4 (FR-S1) TF-IDF + LR model; accuracy, macro-F1 on calib. Owner: __ — calib acc 0.844, macro-F1 0.839, top-5 0.975
+- [~] T1.5 (FR-S2) DistilBERT fine-tuning (local MPS or Colab/Kaggle notebook calling `src/` code; core logic stays in `src/`). Save to `artifacts/models/`. Owner: __ — code done + MPS smoke test; full training run pending
+- [~] T1.6 (FR-S3, S4) Inference latency on CPU; top-1/top-5 accuracy. Owner: __ — code done (TF-IDF: 0.4 ms/item); DistilBERT pending
+- [~] T1.7 (FR-L1, L3, L5) Ollama client + JSON schema + cache; `test_schema`. Owner: __ — code + fake-client tests done; live Ollama check pending
+- [~] T1.8 (FR-L2) Prompt builder (candidate-restricted + full-label) per `LLM_PROMPT.md`. Owner: __ — code + tests done; live check pending
+- [~] T1.9 `llm-probe` command (EXPERIMENTS §2). **Go/no-go decision recorded in DECISIONS.md by end of day 2.** Owner: __ — command implemented; needs trained DistilBERT + Ollama
+
+## Milestone 2 — Static calibrated cascade (days 3–4, Sat 21 – Sun 22 Nov)
+- [x] T2.1 (FR-U1) `features.py` + `test_features`.
+- [x] T2.2 (FR-U2) `TemperatureScaler`, `ece()`, reliability bins + `test_calibration`.
+- [x] T2.3 (FR-R1..R3) `thresholds.py` sweep + pick_tau; `router.py`; `test_thresholds`.
+- [~] T2.4 (FR-L3, L6) `system2.py`: validation, retry, trust rule, latency/cost logging. — implemented with T1.7 (validation, retry, trust rule, cost); live check pending
+- [x] T2.5 (FR-H1, H2) Human queue in SQLite; deferral handling in metrics.
+- [~] T2.6 `pipeline/cascade.py`: `Cascade.process()` returning `Decision`s. — implemented + tested with a scripted LLM
+- [~] T2.7 (FR-E1) Baselines A, A', B, B', C, D, E in `baselines.py`; `run-static` command. **Start the LLM-only baseline (B) run on the evening of day 3** — it is the longest run. — implemented; not run yet
+- [~] T2.8 (FR-E2, E3) `metrics.py` (all metrics in EXPERIMENTS §4) + charts 1–4. — metrics + charts 1–4 implemented; not run on real results yet
+- [~] T2.9 `predict` CLI command for single messages (needed by the demo). — implemented; not run yet
+
+## Milestone 3 — Adaptive cascade (day 5, Mon 23 Nov; rounds run overnight)
+- [x] T3.1 (FR-A2) Buffer table + writes from the cascade.
+- [x] T3.2 (FR-A3) `select_cases()` + `test_selection` (gold never read in llm mode).
+- [~] T3.3 (FR-A1, A4..A6) `run_rounds()`; retrain from base checkpoint each round; recalibrate; per-round Test eval; `rounds.csv`. **Launch `run-rounds` the evening of day 5.** — implemented; not run yet
+- [~] T3.4 Charts 5–6. — implemented (`plots --run … --compare …` for F vs G); not run yet
+- [ ] T3.5 (FR-D4) Low-resource config run — **(stretch)**, first in line if the default loop shows no visible gain.
+- [ ] T3.7 (FR-A7, P1) Experiment G (gold labels) — **(stretch)**; can run in parallel with T3.3 overnight if the cache/compute allows.
+- [ ] T3.6 (FR-L4, P1) Self-consistency n = 3 — **(cut)**.
+- [ ] T3.8 (P2) Learned router / two-seed agreement — **(cut)**.
+
+## Milestone 4 — Delivery (days 6–7, Tue 24 – Wed 25 Nov; presentation ≈ Thu 26 Nov)
+- [ ] T4.1 Final runs with frozen configs (**1 seed**, stated in the report); fill result tables.
+- [ ] T4.2 (FR-E4) Error analysis + chart 7; collect 5 good examples for slides (S1 easy, LLM rescue, LLM wrong, human deferral).
+- [ ] T4.3 (FR-UI1) Streamlit predict page (day 6).
+- [ ] T4.4 (FR-UI2) Streamlit dashboard tab from `results/` — **(stretch)**; charts can go on slides instead.
+- [ ] T4.5 README: setup, commands, results summary.
+- [ ] T4.6 Report (see `REPORT_OUTLINE.md`) — write sections 1–5 in parallel from day 3; results on day 6–7.
+- [ ] T4.7 Slides + rehearsal (time it) — day 7.
+
+## Suggested role split
+| Role | Tasks |
+|---|---|
+| Data & System 1 | T0.1–T0.4, T1.1–T1.6, T2.1–T2.3 |
+| LLM & routing | T0.5, T1.7–T1.9, T2.4–T2.6 |
+| Loop & evaluation | T2.7–T2.8, T3.1–T3.5, T3.7, T4.1–T4.2 |
+| Demo & report | T2.9, T4.3–T4.7 (report intro/related work/method can start on day 1) |
