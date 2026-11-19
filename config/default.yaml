@@ -21,7 +21,7 @@ s1:
   model: distilbert         # distilbert | tfidf
   pretrained: distilbert/distilbert-base-uncased
   max_length: 64
-  epochs: 5
+  epochs: 8                 # D-009: dev loss still falling at 5
   lr: 5.0e-5
   batch_size: 32
   weight_decay: 0.01

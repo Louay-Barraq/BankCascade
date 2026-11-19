@@ -1,0 +1,178 @@
+---
+title: "A Calibrated System 1 / System 2 Cascade for Banking Intent Classification"
+subtitle: "Confidence-based escalation to an LLM, human deferral, and LLM-assisted active learning on BANKING77"
+author: "_Team names_"
+date: "November 2026"
+bibliography: references.bib
+---
+
+<!--
+Status: draft. Sections 1 and 4 written on 2026-11-20; others are outlines from docs/REPORT_OUTLINE.md.
+Convention: every number marked [TODO: …] is filled from results/<run_id>/ once the final runs exist.
+Never put a Test-set number here that was not produced by a frozen config (EXPERIMENTS.md rule 1).
+Build: pandoc report/report.md -o report/report.pdf --citeproc (or -o report.docx)
+-->
+
+# 1. Introduction
+
+Customer-support teams at banks receive thousands of short written messages every day — "my card hasn't arrived", "why was I charged a fee?", "I think someone used my card". Before anything else can happen, each message has to be routed to the right workflow, which means recognising the customer's *intent*. Two families of models are available for this task, and both have a clear weakness.
+
+A **small fine-tuned classifier** such as DistilBERT [@sanh2019distilbert] is fast (tens of milliseconds on a CPU), cheap to run and accurate on the bulk of routine messages. But its errors are not random: it is most likely to be wrong on ambiguous messages and on intents that are close to each other, and its raw softmax scores are often poorly calibrated [@guo2017calibration], so it can be confidently wrong. A **large language model (LLM)** can reason about an unusual phrasing and weigh several plausible intents against each other, but it is one to two orders of magnitude slower, costs money (or substantial hardware) per call, and is not necessarily better than a fine-tuned model when asked to choose among dozens of fine-grained labels from scratch _[TODO: confirm or revise with baseline B and the probe]_.
+
+A natural answer is to combine them, in the spirit of the "System 1 / System 2" distinction of dual-process theory [@kahneman2011thinking]: let the fast model answer when it is sure, and escalate only the hard cases to the slow, deliberate model. If the slow model is also unsure, the message should go to a human rather than be answered automatically. This is an instance of *selective prediction* [@geifman2017selective] and *learning to defer* [@madras2018predict; @mozannar2020consistent], and of the recent family of *LLM cascades and routers* that aim to reduce LLM cost without losing quality [@chen2023frugalgpt; @ong2024routellm].
+
+Making such a cascade work in practice raises three questions that this project studies empirically:
+
+1. **When should the small model escalate?** A confidence threshold is only meaningful if confidence is calibrated. We use temperature scaling [@guo2017calibration], choose the threshold on a held-out calibration split, and compare against escalating on raw (uncalibrated) confidence and against escalating at random.
+2. **How should the LLM be used on escalated messages?** Rather than asking the LLM to pick among all 77 intents, we restrict it to the small model's top-5 candidates (plus a "none of these" option), force a JSON answer whose label field can only take those values, validate it, and send untrusted or invalid answers to a simulated human queue.
+3. **Can the cascade improve itself?** Escalated messages that the LLM labels confidently are exactly the cases the small model found hard. We select informative ones, add them to the small model's training data, retrain and recalibrate, and repeat for several rounds — an *LLM-assisted active learning* loop [@settles2009active]. The hope is that the small model handles more traffic alone over time, so the cascade calls the LLM less.
+
+We evaluate on **BANKING77** [@casanueva2020efficient], a public dataset of 13,083 customer messages labelled with 77 fine-grained banking intents, which contains a natural mix of easy messages and confusable intent pairs (e.g. `card_arrival` vs `card_delivery_estimate`, `pending_transfer` vs `transfer_not_received_by_recipient`).
+
+**Research question.** *Can a calibrated, confidence-based cascade reach accuracy comparable to the best single system while sending only a small fraction of messages to the LLM, and can selective LLM-assisted retraining reduce LLM usage over time?*
+
+We test five hypotheses (Table 1).
+
+| ID | Hypothesis | Test |
+|---|---|---|
+| H1 | The cascade's accuracy on automatically decided messages is at least that of the small model alone, with ≤ 30 % of messages escalated. | System A′ vs E |
+| H2 | Confidence-based escalation beats random escalation at the same escalation rate. | C vs D/E |
+| H3 | Temperature scaling substantially lowers calibration error (ECE) and keeps the threshold stable across rounds; it is not expected to change accuracy much. | ECE before/after; τ per round |
+<!-- TODO(team): the 8-epoch S1 is already near-calibrated (T≈0.99, ECE 0.025→0.023; D-009). Decide whether to reword H3 or report the 5- vs 8-epoch contrast. -->
+| H4 | After several retraining rounds, the small model's coverage at a fixed target accuracy increases. | Rounds 0–4 |
+| H5 | Training on LLM labels gives most of the gain of training on ground-truth labels. | F vs G (if completed) |
+
+: Table 1 — Hypotheses. System letters refer to Section 5.
+
+**Contributions.** (i) An end-to-end, reproducible cascade — calibrated small model, threshold routing, candidate-restricted and schema-constrained LLM, and a human fallback — in which every component is configured from one file and every experiment is a single command. (ii) An honest evaluation protocol: thresholds, temperature and prompt are chosen only on a calibration split; messages deferred to humans are never counted as correct; LLM accuracy on escalated messages is always reported, so the LLM is not treated as an oracle. (iii) A selective LLM-assisted retraining loop, with an analysis of how much LLM label noise enters the training data. (iv) A comparison against single-model, LLM-only, random-escalation and uncalibrated-cascade baselines on accuracy, coverage, cost and latency.
+
+The rest of the report is organised as follows. Section 2 reviews related work, Section 3 describes the dataset and splits, Section 4 the method, Section 5 the experimental setup, Section 6 the results and Section 7 an error analysis. Section 8 discusses limitations and Section 9 concludes.
+
+# 2. Related work
+
+_[TODO — outline]_ Selective prediction [@geifman2017selective]; learning to defer [@madras2018predict; @mozannar2020consistent]; calibration and temperature scaling [@guo2017calibration]; LLM cascades and routing [@chen2023frugalgpt; @ong2024routellm]; intent detection on BANKING77 [@casanueva2020efficient]; active learning [@settles2009active].
+
+# 3. Dataset
+
+_[TODO — outline]_ BANKING77, 10,003 train / 3,080 test, 77 intents, CC BY 4.0. Splits (Table 2 in Section 4.1). Class balance (from `data/splits/*/class_distribution.csv`). Two pairs of confusable examples.
+
+# 4. Method
+
+Figure 1 summarises the system. A message first goes to the small model (System 1, S1). Its logits are temperature-scaled into calibrated probabilities; if the top probability reaches a threshold τ the S1 label is accepted. Otherwise the message is escalated to an LLM (System 2, S2), which must choose among S1's top-k labels or answer `none_of_these`. A valid, trusted LLM answer is accepted; anything else goes to a (simulated) human queue. Escalated messages are stored, and between rounds a selection of LLM-labelled hard cases is used to retrain S1, after which the temperature and τ are refitted.
+
+```text
+message → S1 (DistilBERT) → logits → temperature scaling (T)
+        → calibrated max-prob ≥ τ ? ── yes → ACCEPT S1 label
+                         └── no → S2: LLM over S1's top-5 (+ none_of_these), JSON schema
+                                   → valid ∧ trusted ∧ ≠ none_of_these ? ── yes → ACCEPT LLM label
+                                                                   └── no → HUMAN QUEUE
+escalated messages → buffer → selection → retrain S1 on Train + selected → refit T, τ → next round
+```
+
+: Figure 1 — Cascade architecture. _[TODO: replace with a drawn diagram for the final version.]_
+
+All parameters below are the values in `config/default.yaml`; the code that implements each step is named in brackets so that the report can be checked against the implementation.
+
+## 4.1 Data splits
+
+The official BANKING77 test set (3,080 messages) is kept untouched as **Test** and used only for reporting. The official training set (10,003 messages) is split, stratified by intent with a fixed seed (42), into three disjoint parts (Table 2) [`data/splits.py`]:
+
+| Split | Share of official train | Messages | Used for |
+|---|---|---|---|
+| Train | 60 % | 6,001 | Fitting S1 (a 10 % stratified slice, 601 messages, is held out as a *dev* set for early stopping) |
+| Calibration | 15 % | 1,500 | Temperature, threshold τ, prompt development — never for training |
+| Stream | 25 % | 2,502 | Simulated incoming traffic for the learning loop, shuffled and cut into 4 chunks of ≈ 625 |
+| Test | official test | 3,080 | Final reporting only |
+
+: Table 2 — Data splits.
+
+Disjointness is enforced in code: every split carries stable item IDs, and an assertion checks that no ID appears in two splits before every training run and before every round of the learning loop (including that retraining data selected from Stream never overlaps Calibration or Test). For the low-resource variant, only a stratified 30 % of Train (1,800 messages) is kept; the remainder is discarded rather than moved to Stream, so Calibration, Stream and Test are identical across the two settings.
+
+## 4.2 System 1: fine-tuned DistilBERT
+
+S1 is `distilbert-base-uncased` [@sanh2019distilbert] with a 77-way linear classification head [`models/transformer.py`]. Messages are truncated/padded to 64 tokens (BANKING77 messages are short). We fine-tune with AdamW (learning rate 5·10⁻⁵, weight decay 0.01, batch size 32), a linear learning-rate schedule with 10 % warm-up, for at most 8 epochs. After every epoch the cross-entropy on the dev slice of Train is computed; training keeps the weights of the epoch with the lowest dev loss and stops after 2 epochs without improvement. The Calibration split is never used for early stopping. The same code runs on CUDA (with mixed precision), Apple MPS or CPU.
+
+As a classical baseline we also train TF-IDF features (word uni- and bi-grams, sublinear term frequency, minimum document frequency 2) with multinomial logistic regression (C = 10) [`models/tfidf.py`].
+
+## 4.3 Uncertainty features and calibration
+
+Given S1's logits $z \in \mathbb{R}^{77}$ and a temperature $T > 0$, calibrated probabilities are $p = \mathrm{softmax}(z / T)$. From $p$ we compute [`uncertainty/features.py`]:
+
+- the **confidence** $\max_j p_j$,
+- the **margin** between the two largest probabilities, $p_{(1)} - p_{(2)}$,
+- the **entropy** $-\sum_j p_j \log p_j$,
+- the **top-k labels** (k = 5), which become the LLM's candidates.
+
+**Temperature scaling** [@guo2017calibration] fits a single scalar $T$ by minimising the negative log-likelihood of $\mathrm{softmax}(z/T)$ on the Calibration split, using a bounded scalar search over $T \in [0.05, 10]$ [`uncertainty/calibration.py`]. Because dividing all logits by the same positive constant does not change their order, temperature scaling never changes S1's predicted label or its top-k candidates; it only changes how much the confidence can be trusted. We measure calibration with the **expected calibration error** (ECE) over 15 equal-width confidence bins, $\mathrm{ECE} = \sum_b \frac{n_b}{N}\,\lvert \mathrm{acc}_b - \mathrm{conf}_b \rvert$, and plot reliability diagrams before and after scaling.
+
+## 4.4 Routing and threshold selection
+
+A message is **accepted by S1** if its calibrated confidence is at least τ (an optional additional margin condition is implemented but disabled in all experiments); otherwise it is **escalated** [`routing/router.py`]. τ is chosen on the Calibration split only, in one of two modes [`routing/thresholds.py`]:
+
+- *target escalation rate* (default): the smallest τ for which at most 25 % of Calibration messages fall below it, i.e. the 25th percentile of calibrated confidence;
+- *target selective accuracy*: the smallest τ for which S1's accuracy on the accepted Calibration messages reaches a target (97 %). This mode is used to measure "coverage at fixed accuracy" in the learning loop (Section 4.7).
+
+To report the full trade-off we also sweep τ over 101 values in [0, 1] and record coverage and selective accuracy at each, which gives the risk–coverage curve.
+
+## 4.5 System 2: candidate-restricted, schema-constrained LLM
+
+Escalated messages are classified by `qwen2.5:7b-instruct` [@qwen2024qwen25], an open-weight instruction-tuned model served locally with Ollama [`llm/client.py`]. The client is provider-agnostic; any OpenAI-compatible API can be substituted through the configuration.
+
+**Prompt.** The system message instructs the model to act as a bank's intent classifier, to choose only among the listed intents or `none_of_these`, to pick the main request when a message mentions several things, and to use low confidence when two candidates fit almost equally well. The user message contains the customer text followed by the **five candidate intents from S1's top-5**, each with its label name, a readable description and two example messages drawn from Train, plus the `none_of_these` option (full prompt in Appendix A) [`llm/prompt.py`]. Restricting the choice to S1's top candidates turns a 77-way problem into a 6-way one, which we expect a 7B model to handle better (the feasibility probe in Section 6 tests this against the full-label variant); its cost is that the LLM cannot recover a message whose true intent is outside S1's top-5 — such messages should end in `none_of_these` and therefore with a human. To avoid position bias towards S1's ranking, the candidates are shuffled with a deterministic per-message seed. A *full-label* variant that lists all 77 intents (without examples, to keep the prompt short) is used as a baseline.
+
+**Constrained output and validation.** The model must return JSON `{"label", "confidence", "rationale"}`. For every request we build a JSON schema whose `label` field is an enumeration of exactly that request's candidates plus `none_of_these`, and `confidence` is one of `high`, `medium`, `low`; Ollama uses this schema for constrained decoding, so the model can only emit an allowed label [`llm/schema.py`]. The answer is still parsed and validated in code. If it is invalid, the model is asked once more with a short reminder; if the second answer is also invalid, the message goes to the human queue [`llm/system2.py`]. Decoding is greedy (temperature 0) with a fixed seed and at most 150 output tokens.
+
+**Trust rule and human deferral.** An LLM answer is accepted only if it is valid, is not `none_of_these`, and its self-reported confidence is not `low`. The self-reported confidence is deliberately used only as a weak extra filter on top of validity. Every other escalated message — invalid output, `none_of_these`, or low confidence — is **deferred to a simulated human queue** (an SQLite table recording the reason) [`loop/buffer.py`]. Deferred messages receive no automatic label and are never counted as correct in our main metrics.
+
+**Caching and cost.** Every LLM call goes through an on-disk cache keyed by a SHA-256 hash of the model name, messages, schema, decoding parameters and prompt version [`llm/cache.py`]. Re-running an experiment therefore costs nothing, and the cached entry keeps the originally measured latency so that latency figures remain honest. Token counts are taken from the server response; the cost of each call is estimated as if the same tokens were processed by a low-cost hosted model ($0.15 per million input tokens and $0.60 per million output tokens), so that the cascade's cost saving can be expressed in money even though our runs are local.
+
+## 4.6 LLM-assisted active learning loop
+
+The Stream split simulates traffic arriving in four chunks of about 625 messages [`loop/rounds.py`]. Round 0 is the static cascade described above. In each round r = 1…4:
+
+1. **Process** chunk r with the current cascade (current S1, T and τ). Every escalated message is stored in a buffer with its S1 prediction and uncertainty features, the LLM's answer, validity and trust flags, and the route taken. The ground-truth label is stored as well, *for analysis only*.
+2. **Select** informative LLM-labelled cases [`loop/selection.py`]. A message is eligible if it was decided by the LLM (valid and trusted answer). Among eligible messages we keep those that are *informative*: the LLM disagreed with S1, or S1's margin was below 0.2 (S1 was torn between two intents even if the LLM agreed with its top choice). At most 30 messages per intent are kept per round, preferring the ones with the lowest S1 confidence. The selection code reads only the LLM's label; it does not have access to the ground-truth column, which is enforced by a unit test. In Experiment G the same rule is applied with ground-truth labels instead, as an upper bound.
+3. **Retrain** S1 from the pre-trained DistilBERT checkpoint on Train plus *all* cases selected so far (replay, never hard cases alone). Retraining from the checkpoint rather than continuing from the previous round's model avoids compounding drift between rounds.
+4. **Recalibrate**: refit T and re-choose τ on the unchanged Calibration split.
+5. **Evaluate** the new cascade on Test (reporting only; no decision in the loop uses Test results).
+
+We also record the **LLM label noise** of the selected training cases — the share whose LLM label differs from the ground truth — which quantifies how much incorrect supervision the loop injects.
+
+## 4.7 What we measure
+
+The main accuracy metric of a cascade is its **accuracy on automatically decided messages**, always reported together with the share of messages it decided (automated coverage). We also report a strict variant in which deferred messages count as errors, and — clearly labelled — an "oracle human" variant in which they count as correct. Further metrics are S1 coverage, escalation and deferral rates, S1 accuracy on accepted and on escalated messages, LLM accuracy on escalated messages, macro-F1, ECE, mean and 95th-percentile latency per message, and estimated cost per 1,000 messages. In the learning loop the key quantity is **S1 coverage at fixed target accuracy**: the share of Test messages S1 accepts when τ is set (on Calibration) so that S1's selective accuracy reaches 97 %. Definitions follow `docs/EXPERIMENTS.md` §4 and are implemented and unit-tested in `eval/metrics.py`.
+
+# 5. Experimental setup
+
+_[TODO — outline]_ Systems A, A′, B, B′, C, D, E, F, G (EXPERIMENTS §3). Hardware: Apple M1 (16 GB) for LLM inference and S1 training via MPS; optional GTX 1660 Super. LLM: qwen2.5:7b-instruct via Ollama [TODO: version]. One training seed (42); state this as a limitation. Cost assumptions (Section 4.5).
+
+# 6. Results
+
+## 6.1 System 1 and calibration
+_[TODO: S1 accuracy / macro-F1 / top-5 on Test; ECE before/after; reliability diagram (chart 3).]_
+
+## 6.2 Static cascade vs baselines
+_[TODO: main table; risk–coverage curve (chart 1); τ chart (chart 2); system comparison (chart 4).]_
+
+## 6.3 Learning loop
+_[TODO: rounds table; routing per round (chart 5); learning progression (chart 6); F vs G if completed.]_
+
+# 7. Error analysis
+
+_[TODO: confused pairs (chart 7); an LLM rescue; an LLM mistake; a deferral.]_
+
+# 8. Discussion and limitations
+
+_[TODO]_ Threats to validity (EXPERIMENTS §7): single English dataset; LLM judged against labels that are themselves noisy; simulated human; local latency depends on hardware and cost is an estimate; Stream has the same distribution as Train (no real drift); one seed. Ethics: no high-stakes use without human review.
+
+# 9. Conclusion and future work
+
+_[TODO]_ Self-consistency (n = 3) and a learned router were descoped for time; real distribution drift; multilingual / Tunisian-dialect extension.
+
+# References
+
+<!-- Pandoc citations resolve against report/references.bib. -->
+
+# Appendix A. System 2 prompt
+
+See `docs/LLM_PROMPT.md` (version v1). _[TODO: paste the final prompt and one real example from the probe.]_
