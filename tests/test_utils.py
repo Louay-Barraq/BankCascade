@@ -41,3 +41,14 @@ def test_timer_accumulates() -> None:
     with t:
         pass
     assert t.elapsed_ms >= 0
+
+
+def test_logits_cache_roundtrip(tmp_path: Path) -> None:
+    import pandas as pd
+
+    from cascade.pipeline.context import save_logits
+
+    ids = pd.Series(["a", "b"], dtype="string")
+    save_logits(tmp_path, "calib", ids, np.zeros((2, 3)))
+    data = np.load(tmp_path / "logits_calib.npz", allow_pickle=False)
+    assert list(data["ids"]) == ["a", "b"]

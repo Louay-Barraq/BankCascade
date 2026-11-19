@@ -31,6 +31,7 @@ class Decision:
     s1_margin: float
     s1_entropy: float
     s1_topk: list[int]
+    s1_topk_probs: list[float] = field(default_factory=list)  # calibrated, same order
     llm_label: int | None = None
     llm_labels: list[int | None] = field(default_factory=list)
     llm_valid: bool | None = None
@@ -119,6 +120,7 @@ class Cascade:
                 s1_margin=float(feats.margin[i]),
                 s1_entropy=float(feats.entropy[i]),
                 s1_topk=[int(x) for x in feats.topk[i]],
+                s1_topk_probs=[float(feats.probs[i, x]) for x in feats.topk[i]],
                 s1_latency_ms=s1_ms_per_item,
             )
             if escalate[i]:

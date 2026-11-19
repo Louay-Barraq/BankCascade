@@ -51,7 +51,7 @@ def get_s1(cfg: Config, model_name: str | None = None, round_: int = 0) -> Class
 
 
 def save_logits(path: Path, split: str, ids: pd.Series, logits: np.ndarray) -> None:
-    np.savez_compressed(path / f"logits_{split}.npz", ids=np.asarray(ids), logits=logits)
+    np.savez_compressed(path / f"logits_{split}.npz", ids=np.asarray(ids, dtype=str), logits=logits)
 
 
 def get_logits(
@@ -64,3 +64,34 @@ def get_logits(
         if list(data["ids"]) == list(df["id"]):
             return data["logits"]
     return get_s1(cfg, model_name, round_).predict_logits(df["text"].tolist())
+
+
+def build_cascade(cfg: Config, use_llm: bool = True):  # noqa: ANN201 - avoid import cycle
+    """Ready-to-use cascade for single messages (CLI ``predict`` and the Streamlit app).
+
+    Loads the round-0 S1 model and its saved calibration (``calibrate`` / ``run-static``).
+    With ``use_llm=False`` escalated items go straight to the human queue.
+    Returns ``(cascade, label_info, calibration)``.
+    """
+    from cascade.llm.client import make_client
+    from cascade.llm.system2 import System2
+    from cascade.pipeline.calibrate import CalibrationResult
+    from cascade.pipeline.cascade import Cascade
+    from cascade.routing.router import Router
+
+    splits = get_splits(cfg)
+    labels = get_label_info(cfg, splits)
+    cal = CalibrationResult.load(s1_model_dir(cfg))
+    s2 = None
+    if use_llm:
+        s2 = System2(
+            cfg.llm,
+            make_client(cfg.llm),
+            labels,
+            Path(cfg.paths.artifacts_dir) / "llm_cache",
+            cfg.seed,
+        )
+    casc = Cascade(
+        get_s1(cfg), cal.temperature, Router(cal.tau, cfg.routing.min_margin), s2, cfg.llm.top_k
+    )
+    return casc, labels, cal

@@ -20,15 +20,15 @@ Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)**
 - [x] T1.2 (FR-D2..D5) `make_splits()`, save parquet, class-distribution log, `assert_disjoint`; `test_splits_no_leakage`. Owner: __
 - [x] T1.3 `labels.py`: id2label, readable descriptions, 2 train examples per label. Owner: __
 - [x] T1.4 (FR-S1) TF-IDF + LR model; accuracy, macro-F1 on calib. Owner: __ — calib acc 0.844, macro-F1 0.839, top-5 0.975
-- [~] T1.5 (FR-S2) DistilBERT fine-tuning (local MPS or Colab/Kaggle notebook calling `src/` code; core logic stays in `src/`). Save to `artifacts/models/`. Owner: __ — code done + MPS smoke test; full training run pending
-- [~] T1.6 (FR-S3, S4) Inference latency on CPU; top-1/top-5 accuracy. Owner: __ — code done (TF-IDF: 0.4 ms/item); DistilBERT pending
+- [x] T1.5 (FR-S2) DistilBERT fine-tuning (local MPS or Colab/Kaggle notebook calling `src/` code; core logic stays in `src/`). Save to `artifacts/models/`. Owner: __ — 5 epochs on M1/MPS in 8.7 min; calib acc 0.885, macro-F1 0.875, top-5 0.983 (dev loss still falling at epoch 5)
+- [x] T1.6 (FR-S3, S4) Inference latency on CPU; top-1/top-5 accuracy. Owner: __ — DistilBERT 26.5 ms mean / 36.2 ms p95 on CPU; TF-IDF 0.4 ms
 - [~] T1.7 (FR-L1, L3, L5) Ollama client + JSON schema + cache; `test_schema`. Owner: __ — code + fake-client tests done; live Ollama check pending
 - [~] T1.8 (FR-L2) Prompt builder (candidate-restricted + full-label) per `LLM_PROMPT.md`. Owner: __ — code + tests done; live check pending
 - [~] T1.9 `llm-probe` command (EXPERIMENTS §2). **Go/no-go decision recorded in DECISIONS.md by end of day 2.** Owner: __ — command implemented; needs trained DistilBERT + Ollama
 
 ## Milestone 2 — Static calibrated cascade (days 3–4, Sat 21 – Sun 22 Nov)
 - [x] T2.1 (FR-U1) `features.py` + `test_features`.
-- [x] T2.2 (FR-U2) `TemperatureScaler`, `ece()`, reliability bins + `test_calibration`.
+- [x] T2.2 (FR-U2) `TemperatureScaler`, `ece()`, reliability bins + `test_calibration`. — T=0.78, ECE (calib) 0.068 → 0.017; τ=0.896 at 25 % escalation, S1 selective acc 0.975
 - [x] T2.3 (FR-R1..R3) `thresholds.py` sweep + pick_tau; `router.py`; `test_thresholds`.
 - [~] T2.4 (FR-L3, L6) `system2.py`: validation, retry, trust rule, latency/cost logging. — implemented with T1.7 (validation, retry, trust rule, cost); live check pending
 - [x] T2.5 (FR-H1, H2) Human queue in SQLite; deferral handling in metrics.
@@ -50,8 +50,8 @@ Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)**
 ## Milestone 4 — Delivery (days 6–7, Tue 24 – Wed 25 Nov; presentation ≈ Thu 26 Nov)
 - [ ] T4.1 Final runs with frozen configs (**1 seed**, stated in the report); fill result tables.
 - [ ] T4.2 (FR-E4) Error analysis + chart 7; collect 5 good examples for slides (S1 easy, LLM rescue, LLM wrong, human deferral).
-- [ ] T4.3 (FR-UI1) Streamlit predict page (day 6).
-- [ ] T4.4 (FR-UI2) Streamlit dashboard tab from `results/` — **(stretch)**; charts can go on slides instead.
+- [x] T4.3 (FR-UI1) Streamlit predict page (day 6). — `app/streamlit_app.py`; LLM toggle auto-disables if Ollama/model is unavailable
+- [~] T4.4 (FR-UI2) Streamlit dashboard tab from `results/` — results tab implemented (tables + charts from `results/`); needs real runs
 - [ ] T4.5 README: setup, commands, results summary.
 - [ ] T4.6 Report (see `REPORT_OUTLINE.md`) — write sections 1–5 in parallel from day 3; results on day 6–7.
 - [ ] T4.7 Slides + rehearsal (time it) — day 7.

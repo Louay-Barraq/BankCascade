@@ -1,0 +1,9 @@
+{
+  "temperature": 0.7810991837885676,
+  "tau": 0.8960206142271443,
+  "tau_raw": 0.7691599501446423,
+  "ece_before": 0.0679743466716555,
+  "ece_after": 0.017312515343006915,
+  "calib_escalation_rate": 0.25,
+  "calib_selective_accuracy": 0.9751111111111112
+}

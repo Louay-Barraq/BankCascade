@@ -182,23 +182,10 @@ def predict(
     """Classify one message through the cascade and print the path taken."""
     import pandas as pd
 
-    from cascade.llm.client import make_client
-    from cascade.llm.system2 import System2
-    from cascade.pipeline.calibrate import CalibrationResult
-    from cascade.pipeline.cascade import Cascade
-    from cascade.pipeline.context import get_label_info, get_s1, get_splits, s1_model_dir
-    from cascade.routing.router import Router
+    from cascade.pipeline.context import build_cascade
 
     cfg = _setup(config, set_)
-    splits = get_splits(cfg)
-    labels = get_label_info(cfg, splits)
-    cal = CalibrationResult.load(s1_model_dir(cfg))
-    s2 = System2(
-        cfg.llm, make_client(cfg.llm), labels, Path(cfg.paths.artifacts_dir) / "llm_cache", cfg.seed
-    )
-    casc = Cascade(
-        get_s1(cfg), cal.temperature, Router(cal.tau, cfg.routing.min_margin), s2, cfg.llm.top_k
-    )
+    casc, labels, cal = build_cascade(cfg)
     d = casc.process(pd.DataFrame({"id": ["cli"], "text": [text]}), progress=False)[0]
     name = labels.names[d.label] if d.label is not None else "— (deferred to human)"
     typer.echo(f"intent    : {name}")
