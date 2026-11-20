@@ -293,7 +293,34 @@ On data and privacy: BANKING77 is public and contains no personal information. R
 
 # 9. Conclusion and future work
 
-_[TODO]_ Self-consistency (n = 3) and a learned router were descoped for time; real distribution drift; multilingual / Tunisian-dialect extension.
+<!-- Only the bracketed sentences depend on results. Keep the answer to the research question
+to what Section 6 supports, including a "no" if that is what the numbers say. -->
+
+## 9.1 Conclusion
+
+We built and evaluated a calibrated System 1 / System 2 cascade for classifying banking customer messages into 77 intents. A fine-tuned DistilBERT answers when its temperature-scaled confidence clears a threshold chosen on held-out data; otherwise an open-weight 7B LLM chooses among DistilBERT's five most likely intents through a schema-constrained JSON answer; answers that are invalid, low-confidence or `none_of_these` go to a human queue. Between rounds, escalated messages that the LLM labelled confidently and that DistilBERT found hard are added to its training data, and the model is retrained and recalibrated.
+
+Our research question asked whether such a cascade can match the accuracy of the best single system while sending only a small share of messages to the LLM, and whether selective LLM-assisted retraining reduces LLM usage over time.
+
+- _[TODO: one sentence answering the first half — E vs A′ and B on accuracy (decided and deferred = wrong), at what escalation rate, deferral rate and cost saving. (H1, H2)]_
+- _[TODO: one sentence on the LLM — its accuracy on escalated messages vs S1's, and the B vs B′ gap, i.e. how much the candidate restriction matters.]_
+- _[TODO: one sentence answering the second half — S1 coverage at fixed accuracy and escalation rate from round 0 to round 4; LLM label noise of selected cases; F vs G if run. (H4, H5)]_
+- Calibration mattered less than expected: the 8-epoch DistilBERT was already close to calibrated (fitted temperature 0.99), while the 5-epoch model was under-confident and benefited clearly from temperature scaling. We keep temperature scaling as a cheap safeguard whose main value is keeping the escalation threshold meaningful as the model is retrained. (H3)
+
+Beyond the numbers, the project shows that the parts of a cascade that are easy to overlook — validating the LLM's output, letting the system refuse to answer, never counting refusals as successes, and keeping every threshold and prompt decision away from the test set — are what make its results trustworthy.
+
+## 9.2 Future work
+
+Several extensions were planned but descoped to fit a one-week schedule, and others follow from our limitations (Section 8.3).
+
+- **Self-consistency.** Querying the LLM three times with sampling and trusting only a majority answer [@wang2023selfconsistency] would give a better trust signal than the model's self-reported confidence, at three times the LLM cost for escalated messages. It is implemented (`llm.n_samples: 3`) but was not evaluated.
+- **A learned router.** Instead of a single confidence threshold, a small classifier trained on Calibration could predict S1's errors from several uncertainty features (confidence, margin, entropy, agreement between two S1 seeds), in the spirit of learning to defer [@mozannar2020consistent].
+- **Intent-specific risk.** Safety-critical intents (a lost or stolen card, an unrecognised payment) deserve stricter thresholds or mandatory human review than routine ones; cost-sensitive routing would make the cascade's errors less harmful, not just less frequent.
+- **Real distribution shift.** Evaluating the learning loop on traffic that changes over time — new products, new phrasings, a different bank — would test whether it adapts, which our same-distribution Stream cannot show.
+- **A real human in the loop.** Replacing the simulated reviewer with annotators would measure review cost and human error, and would allow correcting the LLM's labels before they are used for retraining.
+- **Multilingual and dialectal messages.** Customer messages in Tunisia can mix Tunisian Arabic (often written in Latin script), French and English. Extending the cascade to such data would require an intent-labelled corpus — existing Tunisian resources such as TSAC are labelled for sentiment, not intent — and would test whether the LLM's broader language coverage makes escalation more valuable than it is on clean English text.
+- **Stronger or cheaper System 2.** Comparing LLMs of different sizes, including hosted APIs, would show how the cascade's accuracy–cost trade-off moves with the quality of the second stage, and at what point an LLM is good enough that escalating more becomes worthwhile.
+- **Variance across seeds.** Repeating the main experiments with several training seeds would turn our point estimates into intervals and settle the smaller differences.
 
 # References
 
