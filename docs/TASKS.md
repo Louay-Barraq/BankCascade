@@ -13,7 +13,7 @@ Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)**
 - [x] T0.2 `config.py`: pydantic settings loading `config/default.yaml` with CLI overrides.
 - [x] T0.3 `utils.py`: `set_seed`, `new_run_id`, run-folder creation (config + git hash), timer, logger.
 - [x] T0.4 Typer CLI skeleton with all commands from spec §11 (stubs).
-- [~] T0.5 Install Ollama + pull `qwen2.5:7b-instruct` and `qwen2.5:3b-instruct`; time one call of each. — Ollama installed; qwen2.5 7B/3B downloads in progress (slow network)
+- [x] T0.5 Install Ollama + pull `qwen2.5:7b-instruct` and `qwen2.5:3b-instruct`; time one call of each. — Ollama + qwen2.5 7B/3B on Mac (warm 7B call ~6–7 s) and desktop (see docs/HANDOFF.md)
 
 ## Milestone 1 — Data, System 1, feasibility (days 1–2, Thu 19 – Fri 20 Nov)
 - [x] T1.1 (FR-D1) `load_banking77()` with 3 fallbacks; asserts on sizes. Owner: __
@@ -22,20 +22,20 @@ Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)**
 - [x] T1.4 (FR-S1) TF-IDF + LR model; accuracy, macro-F1 on calib. Owner: __ — calib acc 0.844, macro-F1 0.839, top-5 0.975
 - [x] T1.5 (FR-S2) DistilBERT fine-tuning (local MPS or Colab/Kaggle notebook calling `src/` code; core logic stays in `src/`). Save to `artifacts/models/`. Owner: __ — 8 epochs (D-009) on M1/MPS in 12.6 min; calib acc 0.894, macro-F1 0.891, top-5 0.982 (5 epochs: 0.885)
 - [x] T1.6 (FR-S3, S4) Inference latency on CPU; top-1/top-5 accuracy. Owner: __ — DistilBERT 19.8 ms mean / 24.1 ms p95 on CPU; TF-IDF 0.4 ms
-- [~] T1.7 (FR-L1, L3, L5) Ollama client + JSON schema + cache; `test_schema`. Owner: __ — code + fake-client tests done; live Ollama check pending
-- [~] T1.8 (FR-L2) Prompt builder (candidate-restricted + full-label) per `LLM_PROMPT.md`. Owner: __ — code + tests done; live check pending
-- [~] T1.9 `llm-probe` command (EXPERIMENTS §2). **Go/no-go decision recorded in DECISIONS.md by end of day 2.** Owner: __ — command implemented; needs trained DistilBERT + Ollama
+- [x] T1.7 (FR-L1, L3, L5) Ollama client + JSON schema + cache; `test_schema`. Owner: __ — done; live via llm-probe: 0 % invalid output over 400 calls
+- [x] T1.8 (FR-L2) Prompt builder (candidate-restricted + full-label) per `LLM_PROMPT.md`. Owner: __ — done; live via llm-probe (prompt v1)
+- [x] T1.9 `llm-probe` command (EXPERIMENTS §2). **Go/no-go decision recorded in DECISIONS.md by end of day 2.** Owner: __ — done: NO-GO as specified, complementary errors — D-011
 
 ## Milestone 2 — Static calibrated cascade (days 3–4, Sat 21 – Sun 22 Nov)
 - [x] T2.1 (FR-U1) `features.py` + `test_features`.
 - [x] T2.2 (FR-U2) `TemperatureScaler`, `ece()`, reliability bins + `test_calibration`. — 8-epoch model: T=0.99, ECE (calib) 0.025 → 0.023 (already near-calibrated, see D-009); τ=0.936 at 25 % escalation, S1 selective acc 0.980
 - [x] T2.3 (FR-R1..R3) `thresholds.py` sweep + pick_tau; `router.py`; `test_thresholds`.
-- [~] T2.4 (FR-L3, L6) `system2.py`: validation, retry, trust rule, latency/cost logging. — implemented with T1.7 (validation, retry, trust rule, cost); live check pending
+- [x] T2.4 (FR-L3, L6) `system2.py`: validation, retry, trust rule, latency/cost logging. — done; live via llm-probe; trust rule passes 95.5 % (weak filter, D-011)
 - [x] T2.5 (FR-H1, H2) Human queue in SQLite; deferral handling in metrics.
 - [~] T2.6 `pipeline/cascade.py`: `Cascade.process()` returning `Decision`s. — implemented + tested with a scripted LLM
 - [~] T2.7 (FR-E1) Baselines A, A', B, B', C, D, E in `baselines.py`; `run-static` command. **Start the LLM-only baseline (B) run on the evening of day 3** — it is the longest run. — implemented; not run yet
 - [~] T2.8 (FR-E2, E3) `metrics.py` (all metrics in EXPERIMENTS §4) + charts 1–4. — metrics + charts 1–4 implemented; not run on real results yet
-- [~] T2.9 `predict` CLI command for single messages (needed by the demo). — implemented; not run yet
+- [x] T2.9 `predict` CLI command for single messages (needed by the demo). — done; ran live (S1 path and LLM path)
 
 ## Milestone 3 — Adaptive cascade (day 5, Mon 23 Nov; rounds run overnight)
 - [x] T3.1 (FR-A2) Buffer table + writes from the cascade.
