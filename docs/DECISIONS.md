@@ -80,3 +80,30 @@ Context: step 1 of the handoff — measure the desktop's per-call LLM latency be
 Measurement: run `20261120-152228_default_llm-probe-latency` (renamed so the deck keeps reading the reference probe), 20 uncached Calibration items, `concurrency=1`. Ollama server config confirmed in its log: flash attention on, KV cache q8_0, `NUM_PARALLEL=1`, context 2048. Median **3.7 s** per top-5 call and **7.4 s** per 77-label call (first call 24 s = model load), vs 6.1 s / 10.6 s on the M1. `ollama ps`: 16 % CPU / 84 % GPU (5.0 GB model + KV cache vs 6 GB card shared with the desktop). The 200 cached items reproduced the Mac labels exactly. No timeouts at `llm.timeout_s: 30`.
 Decision: run all remaining LLM work on the desktop with qwen2.5:7b-instruct, `--set llm.concurrency=1`. Keep the 7B model (switching to 3B, which fits fully at ~4× the speed, would change results and invalidate the cache).
 Consequences: planning estimates — a 200-item candidates-only probe ≈ 13 min; `run-rounds` ≈ 3.5–4 h; `run-static` without B/B′ ≈ 1 h; B/B′ on full Test (~6,000 calls, half 77-label) ≈ 10 h+.
+
+## D-014 — NO-GO fixes on the escalated set: prompt v2 and the agreement trust rule (2026-11-20)
+Context: D-011 options (a) and (d). The probe now runs on the **375** least-confident Calibration items — exactly the 25 % the cascade escalates at τ — and reports a cascade-level estimate per trust rule (items outside the probe accepted with S1's label; deferred ≠ correct). Calibration only.
+Results (qwen2.5:7b, candidates mode, k = 5; runs `20261120-154055_v1-escalated_llm-probe`, `20261120-155104_prompt_v2_llm-probe`):
+
+| | LLM acc. (escalated) | S1 acc. (escalated) | Cascade, self-confidence rule: acc. on decided / coverage | Cascade, agreement rule: acc. on decided / coverage | S1 alone |
+|---|---|---|---|---|---|
+| prompt v1 | 0.549 | 0.637 | 0.878 / 99.3 % | 0.954 / 87.6 % | 0.894 / 100 % |
+| prompt v2 | **0.584** | 0.637 | 0.892 / 98.7 % | **0.955 / 88.3 %** | 0.894 / 100 % |
+
+Other v2 numbers: `none_of_these` 5.1 %, invalid 0 %, agree rate 53 % (accuracy when agreeing 0.819), oracle 0.787, mean latency 5.4 s (longer prompt). On the whole escalated set S1's top-5 recall is 0.936.
+Findings: (1) Prompt v2 (hand-written descriptions for all 77 intents + 4 examples) gains +3.5 points but the zero-shot LLM is still **below** S1 on the escalated messages, so the self-confidence cascade does not beat S1 alone (H1 fails as specified). (2) The agreement rule turns the complementarity into accuracy — 0.955 on decided messages — at the price of 11.7 % deferral overall (PRD target ≤ 5 %).
+Decision: prompt v2 replaces v1 for the zero-shot LLM (better on Calibration, no protocol change); use `config/prompt_v2.yaml` until the models are frozen, then fold the chosen setup into `default.yaml`. `llm.trust_rule` stays configurable (default `self_confidence`); which rule the main results use is a **team decision** because it trades accuracy against the deferral target. Next lever: fine-tuning the LLM on Train (D-016), evaluated with this same probe.
+
+## D-015 — S1 encoder: keep DistilBERT (RoBERTa +0.3 points; DeBERTa-v3 diverged) (2026-11-20)
+Context: can a larger encoder improve S1 enough to be worth its cost? Rule fixed before running: same split, epochs (8), batch, schedule and early stopping; a-priori learning rate 2e-5 for the larger models; select on **Calibration** accuracy only; adopt only if the gain is **≥ 1 point**, otherwise keep DistilBERT (each learning-loop round retrains S1, so training time multiplies by 5).
+Results (desktop GTX 1660 Super):
+
+| Encoder | Calib acc. | Macro-F1 | Top-5 | T | ECE before → after | τ | Selective acc. at 25 % escalation | Training time |
+|---|---|---|---|---|---|---|---|---|
+| DistilBERT (D-009) | 0.894 | 0.891 | 0.982 | 0.99 | 0.025 → 0.023 | 0.936 | 0.980 | ~13 min on the M1 |
+| RoBERTa-base (`s1_roberta`) | **0.897** | 0.896 | 0.983 | 0.81 | 0.063 → 0.024 | 0.941 | 0.977 | 47 min (AMP) |
+| DeBERTa-v3-base (`s1_deberta`) | — | — | — | — | — | — | — | loss became NaN in epoch 1 even in fp32 (forward pass at init is finite on CPU and GPU) |
+
+Decision: **keep DistilBERT** as S1. RoBERTa's +0.3 points (macro-F1 +0.6) is within the noise of a 1,500-item split and below the pre-set threshold, at ~3.5× the training time and ~5× the CPU inference cost. DeBERTa-v3 was not debugged further (time budget).
+Finding for H3: RoBERTa trained for 8 epochs at lr 2e-5 is clearly **under-confident** (T = 0.81, ECE 0.063 → 0.024), whereas the 8-epoch DistilBERT is already near-calibrated — together with the 5-epoch DistilBERT (D-009, T = 0.78) this shows that whether temperature scaling matters depends on the model and its training length; worth one sentence in the report.
+Consequences: run folders `20261120-162537_s1_roberta_train-s1-roberta`, `20261120-171543_s1_roberta_calibrate`; the RoBERTa model stays in `artifacts/models/roberta_…_r0` (not used). `config/s1_roberta.yaml` / `s1_deberta.yaml` stay for reproducibility.

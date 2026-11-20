@@ -1,0 +1,73 @@
+seed: 42
+run_name: prompt_v2
+paths:
+  data_dir: data
+  artifacts_dir: artifacts
+  results_dir: results
+  label_descriptions: config\label_descriptions_v2.yaml
+data:
+  train_frac: 0.6
+  calib_frac: 0.15
+  initial_train_frac: 1.0
+  rounds: 4
+s1:
+  model: distilbert
+  pretrained: distilbert/distilbert-base-uncased
+  max_length: 64
+  epochs: 8
+  lr: 5.0e-05
+  batch_size: 32
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  dev_frac_of_train: 0.1
+  device: auto
+  patience: 2
+  eval_batch_size: 512
+  amp: true
+  latency_samples: 200
+tfidf:
+  ngram_max: 2
+  min_df: 2
+  C: 10.0
+  max_iter: 2000
+calibration:
+  method: temperature
+  ece_bins: 15
+routing:
+  mode: target_escalation
+  target_escalation_rate: 0.25
+  target_selective_accuracy: 0.97
+  min_margin: 0.0
+llm:
+  provider: ollama
+  base_url: http://localhost:11434
+  model: qwen2.5:7b-instruct
+  api_key_env: LLM_API_KEY
+  prompt_version: v2
+  mode: candidates
+  top_k: 5
+  shuffle_candidates: true
+  few_shot_examples_per_label: 4
+  n_samples: 1
+  min_agreement: 2
+  trust_rule: self_confidence
+  temperature: 0.0
+  sc_temperature: 0.7
+  max_tokens: 150
+  timeout_s: 120.0
+  network_retries: 1
+  concurrency: 1
+  num_ctx: 2048
+  keep_alive: 30m
+  price_per_1k_input: 0.00015
+  price_per_1k_output: 0.0006
+loop:
+  label_source: llm
+  min_margin_sel: 0.2
+  per_class_cap: 30
+  retrain_from: pretrained
+eval:
+  n_seeds: 1
+  tau_grid_points: 101
+  run_llm_only: true
+  llm_only_max_items: null
