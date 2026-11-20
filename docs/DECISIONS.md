@@ -107,3 +107,18 @@ Results (desktop GTX 1660 Super):
 Decision: **keep DistilBERT** as S1. RoBERTa's +0.3 points (macro-F1 +0.6) is within the noise of a 1,500-item split and below the pre-set threshold, at ~3.5× the training time and ~5× the CPU inference cost. DeBERTa-v3 was not debugged further (time budget).
 Finding for H3: RoBERTa trained for 8 epochs at lr 2e-5 is clearly **under-confident** (T = 0.81, ECE 0.063 → 0.024), whereas the 8-epoch DistilBERT is already near-calibrated — together with the 5-epoch DistilBERT (D-009, T = 0.78) this shows that whether temperature scaling matters depends on the model and its training length; worth one sentence in the report.
 Consequences: run folders `20261120-162537_s1_roberta_train-s1-roberta`, `20261120-171543_s1_roberta_calibrate`; the RoBERTa model stays in `artifacts/models/roberta_…_r0` (not used). `config/s1_roberta.yaml` / `s1_deberta.yaml` stay for reproducibility.
+
+## D-016 — Fine-tuned System 2 LLM (QLoRA, Kaggle): no meaningful gain; keep zero-shot 7B + prompt v2 (2026-11-20)
+Context: D-014 left the zero-shot LLM below S1 on the escalated messages. We fine-tuned **Qwen2.5-3B-Instruct** with QLoRA (Unsloth, r = 16, 1 epoch, lr 2e-4, packing on, free Kaggle T4, ~35 min) on chats built from the **Train split only** (`export-ft-data`: exact System 2 prompt with the v2 descriptions and no examples; candidates = gold + S1's 4 most similar other intents; 10 % `none_of_these` targets), exported to GGUF q4_k_m and served by the local Ollama as `bankcascade-qwen3b` (`docs/FINETUNE_KAGGLE.md`). Smoke test on 200 chats of the Train dev slice: accuracy 0.735, valid JSON 100 %.
+Results on the 375 escalated Calibration items (same probe as D-014):
+
+| System 2 | LLM acc. | `none_of_these` | Cascade, self-confidence: acc. / coverage | Cascade, agreement: acc. / coverage | Latency |
+|---|---|---|---|---|---|
+| 7B zero-shot, prompt v1 | 0.549 | 2.9 % | 0.878 / 99.3 % | 0.954 / 87.6 % | 5.1 s |
+| **7B zero-shot, prompt v2** | **0.584** | 5.1 % | 0.892 / 98.7 % | **0.955 / 88.3 %** | 5.4 s |
+| 3B zero-shot, prompt v2 | 0.464 | 10.4 % | 0.873 / 97.4 % | 0.952 / 86.1 % | 2.1 s |
+| 3B fine-tuned (`ft1`) | 0.475 | 16.5 % | 0.890 / 95.9 % | 0.951 / 87.0 % | **1.0 s** |
+
+(S1 on the same items: 0.637; S1 alone on all Calibration: 0.894.)
+Findings: fine-tuning moved the 3B by only +1.1 points (within noise) and made it over-use `none_of_these` and always claim "high" confidence. Model size matters more than fine-tuning here (3B → 7B zero-shot: +12 points). Likely reason: Train messages are mostly easy, while the cascade escalates exactly the ambiguous (and partly mislabelled) ones, so supervised data from Train teaches little about the decisions System 2 actually has to make. The fine-tuned 3B is 5× faster than the 7B at equal cascade accuracy under the agreement rule (0.951 vs 0.955), which is its only advantage.
+Decision: System 2 stays **qwen2.5:7b-instruct, zero-shot, prompt v2** (`config/prompt_v2.yaml`). The fine-tuning pipeline stays in the repo (reproducible, reported as a negative result). A 7B fine-tune (2–3 epochs, no packing) is possible on Kaggle but not planned: expected gain small given the 3B result, and it would push the model freeze past the weekend.
