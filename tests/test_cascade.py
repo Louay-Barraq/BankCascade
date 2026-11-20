@@ -84,3 +84,19 @@ def test_buffer_roundtrip(tmp_path) -> None:
     buf.mark_selected(["b"], "r")
     assert buf.escalations("r")["selected"].sum() == 1
     buf.close()
+
+
+def test_parallel_escalation_matches_sequential(tmp_path) -> None:
+    df = pd.DataFrame({"id": [f"m{i}" for i in range(12)], "text": ["unsure"] * 6 + ["defer"] * 6})
+    logits = np.zeros((12, 6))
+    logits[:, [1, 2, 3]] = [1.0, 0.9, 0.8]  # all unsure → all escalate
+
+    def run(conc: int, cache: str) -> list:
+        s2 = System2(LLMConfig(top_k=3), ScriptedClient(), LABELS, tmp_path / cache, seed=0)
+        casc = Cascade(None, 1.0, Router(tau=0.99), s2, top_k=3, concurrency=conc)
+        return [
+            (d.id, d.route, d.label, d.defer_reason)
+            for d in casc.process(df, logits=logits, progress=False)
+        ]
+
+    assert run(1, "a") == run(4, "b")

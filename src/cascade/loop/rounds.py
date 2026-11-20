@@ -96,7 +96,12 @@ def run_rounds(cfg: Config) -> Path:
             chunk = splits.stream_chunk(r)
             assert cal is not None
             casc = Cascade(
-                model, cal.temperature, Router(cal.tau, cfg.routing.min_margin), s2, cfg.llm.top_k
+                model,
+                cal.temperature,
+                Router(cal.tau, cfg.routing.min_margin),
+                s2,
+                cfg.llm.top_k,
+                concurrency=cfg.llm.concurrency,
             )
             decisions = casc.process(chunk)
             chunk_frame = decisions_to_frame(decisions, gold=chunk["label"])
@@ -122,7 +127,10 @@ def run_rounds(cfg: Config) -> Path:
                 names=["fit", "dev", "selected", "calib", "test"],
             )
 
-            # ---- retrain + save ----
+            # ---- retrain + save (free the LLM's VRAM first on small GPUs) ----
+            unload = getattr(s2.client, "unload", None)
+            if callable(unload):
+                unload()
             with log_duration(f"round {r} retraining on {len(fit_df) + len(selected_all)}"):
                 model = _retrain(cfg, fit_df, dev_df, selected_all, model_path)
             model_path = models_root / f"r{r}"
@@ -133,7 +141,12 @@ def run_rounds(cfg: Config) -> Path:
         logits_test = model.predict_logits(test["text"].tolist())
         cal, _ = fit_calibration(cfg, logits_cal, y_cal)
         casc = Cascade(
-            None, cal.temperature, Router(cal.tau, cfg.routing.min_margin), s2, cfg.llm.top_k
+            None,
+            cal.temperature,
+            Router(cal.tau, cfg.routing.min_margin),
+            s2,
+            cfg.llm.top_k,
+            concurrency=cfg.llm.concurrency,
         )
         frame = decisions_to_frame(casc.process(test, logits=logits_test), gold=test["label"])
         frame.to_parquet(run_dir / f"predictions_test_round{r}.parquet", index=False)

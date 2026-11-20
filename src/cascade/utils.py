@@ -37,6 +37,14 @@ def get_logger(name: str = "cascade") -> logging.Logger:
     return logger
 
 
+def use_utf8_console() -> None:
+    """Make stdout/stderr UTF-8 (Windows consoles default to cp1252 and crash on τ, é, →)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def set_seed(seed: int) -> None:
     """Seed python, numpy and (if installed) torch for reproducibility."""
     random.seed(seed)

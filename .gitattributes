@@ -1,0 +1,8 @@
+# Same line endings on macOS and Windows; binary files never touched.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.pptx binary
+*.png binary
+*.parquet binary
+*.npz binary
+*.zip binary

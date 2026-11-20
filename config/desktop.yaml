@@ -1,0 +1,7 @@
+# Overrides for the Windows desktop (GTX 1660 Super, 6 GB) — see docs/SETUP_WINDOWS.md.
+# Only speed settings: none of these change any result (LLM calls are independent and cached;
+# the eval batch size does not change predictions). Training hyperparameters are untouched.
+llm:
+  concurrency: 2        # must match OLLAMA_NUM_PARALLEL=2 set on the desktop
+s1:
+  eval_batch_size: 512  # inference only

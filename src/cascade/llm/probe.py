@@ -6,6 +6,7 @@ Uses Calibration items only (prompt development is allowed there, never on Test)
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -76,8 +77,8 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
     )
     run_dir = create_run_dir(cfg, "llm-probe")
 
-    rows = []
-    for j, item in tqdm(list(items.iterrows()), desc="llm-probe"):
+    def probe_one(j: int) -> dict:
+        item = items.iloc[j]
         i = idx[j]
         topk = feats.topk[i].tolist()
         row = {
@@ -99,7 +100,13 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
                 f"{p}_latency_ms": res.latency_ms,
                 f"{p}_rationale": res.rationale,
             }
-        rows.append(row)
+        return row
+
+    # Parallel requests (llm.concurrency); map() keeps the original item order.
+    with ThreadPoolExecutor(max_workers=cfg.llm.concurrency) as pool:
+        rows = list(
+            tqdm(pool.map(probe_one, range(len(items))), total=len(items), desc="llm-probe")
+        )
 
     df = pd.DataFrame(rows)
     df.to_csv(run_dir / "probe.csv", index=False)

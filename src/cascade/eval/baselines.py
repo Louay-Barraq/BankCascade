@@ -155,14 +155,24 @@ def run_static(cfg: Config) -> Path:
         all_esc = np.ones(len(sub), dtype=bool)
         run(
             "B' LLM-only (S1 top-k)",
-            Cascade(None, cal.temperature, router, s2, cfg.llm.top_k),
+            Cascade(
+                None, cal.temperature, router, s2, cfg.llm.top_k, concurrency=cfg.llm.concurrency
+            ),
             sub,
             logits_test[idx],
             all_esc,
         )
         run(
             "B LLM-only (full labels)",
-            Cascade(None, cal.temperature, router, s2, cfg.llm.top_k, llm_mode="full"),
+            Cascade(
+                None,
+                cal.temperature,
+                router,
+                s2,
+                cfg.llm.top_k,
+                llm_mode="full",
+                concurrency=cfg.llm.concurrency,
+            ),
             sub,
             logits_test[idx],
             all_esc,
@@ -172,13 +182,20 @@ def run_static(cfg: Config) -> Path:
     # ---- E calibrated cascade, D raw cascade, C random escalation ----
     m_e = run(
         "E Calibrated cascade",
-        Cascade(None, cal.temperature, router, s2, cfg.llm.top_k),
+        Cascade(None, cal.temperature, router, s2, cfg.llm.top_k, concurrency=cfg.llm.concurrency),
         test,
         logits_test,
     )
     run(
         "D Raw-confidence cascade",
-        Cascade(None, 1.0, Router(cal.tau_raw, cfg.routing.min_margin), s2, cfg.llm.top_k),
+        Cascade(
+            None,
+            1.0,
+            Router(cal.tau_raw, cfg.routing.min_margin),
+            s2,
+            cfg.llm.top_k,
+            concurrency=cfg.llm.concurrency,
+        ),
         test,
         logits_test,
     )
@@ -188,7 +205,7 @@ def run_static(cfg: Config) -> Path:
     mask[rng.choice(len(test), size=n_esc, replace=False)] = True
     run(
         "C Random escalation",
-        Cascade(None, cal.temperature, router, s2, cfg.llm.top_k),
+        Cascade(None, cal.temperature, router, s2, cfg.llm.top_k, concurrency=cfg.llm.concurrency),
         test,
         logits_test,
         mask,

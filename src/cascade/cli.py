@@ -8,7 +8,9 @@ from typing import Annotated
 import typer
 
 from cascade.config import Config, load_config
-from cascade.utils import get_logger, set_seed
+from cascade.utils import get_logger, set_seed, use_utf8_console
+
+use_utf8_console()
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 log = get_logger("cascade.cli")

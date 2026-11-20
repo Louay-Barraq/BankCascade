@@ -57,7 +57,11 @@ class OllamaClient(_HTTPClient):
     """``POST /api/chat`` with ``format=<json schema>`` (constrained decoding)."""
 
     def chat_json(self, messages, schema, temperature, seed, max_tokens):
-        options: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens}
+        options: dict[str, Any] = {
+            "temperature": temperature,
+            "num_predict": max_tokens,
+            "num_ctx": self.cfg.num_ctx,
+        }
         if seed is not None:
             options["seed"] = seed
         payload = {
@@ -66,6 +70,7 @@ class OllamaClient(_HTTPClient):
             "format": schema,
             "stream": False,
             "options": options,
+            "keep_alive": self.cfg.keep_alive,
         }
         data, latency = self._post("/api/chat", payload)
         raw = data.get("message", {}).get("content", "")
@@ -77,6 +82,16 @@ class OllamaClient(_HTTPClient):
             "tokens_estimated": "prompt_eval_count" not in data,
         }
         return raw, meta
+
+    def unload(self) -> None:
+        """Free the model's GPU memory now (it reloads on the next request).
+
+        Needed on small GPUs (6 GB) so DistilBERT can be retrained between LLM phases.
+        """
+        try:
+            self.http.post("/api/generate", json={"model": self.model, "keep_alive": 0})
+        except httpx.HTTPError as exc:
+            log.warning("Could not unload %s: %s", self.model, exc)
 
 
 class OpenAICompatClient(_HTTPClient):

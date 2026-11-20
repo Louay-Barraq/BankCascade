@@ -66,6 +66,9 @@ llm:
   max_tokens: 150
   timeout_s: 30
   network_retries: 1        # retries on HTTP/network errors (not on invalid output)
+  concurrency: 1            # parallel LLM requests; match OLLAMA_NUM_PARALLEL (2 on a 6 GB GPU)
+  num_ctx: 2048             # Ollama context window; prompts are ≤ ~1,200 tokens (77-label mode)
+  keep_alive: 30m           # keep the model loaded between calls/runs
   # Cost estimate per 1k tokens (assumption: a cheap hosted model). Set to 0 for pure local runs.
   price_per_1k_input: 0.00015
   price_per_1k_output: 0.0006

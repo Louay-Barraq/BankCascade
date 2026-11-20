@@ -5,6 +5,7 @@ See TECHNICAL_SPEC §1 and §7.3. Deferred (HUMAN) items get ``label=None``.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
@@ -68,7 +69,9 @@ class Cascade:
         s2: System2 | None,
         top_k: int = 5,
         llm_mode: str | None = None,
+        concurrency: int = 1,
     ) -> None:
+        self.concurrency = max(1, concurrency)  # parallel LLM requests (llm.concurrency)
         self.llm_mode = llm_mode  # None → llm.mode from config; "full" for baseline B
         self.s1 = s1
         self.temperature = temperature
@@ -109,7 +112,7 @@ class Cascade:
 
         decisions: list[Decision] = []
         rows = list(zip(df["id"], texts, strict=True))
-        for i, (item_id, text) in enumerate(tqdm(rows, desc="cascade", disable=not progress)):
+        for i, (item_id, text) in enumerate(rows):
             d = Decision(
                 id=item_id,
                 text=text,
@@ -123,10 +126,24 @@ class Cascade:
                 s1_topk_probs=[float(feats.probs[i, x]) for x in feats.topk[i]],
                 s1_latency_ms=s1_ms_per_item,
             )
-            if escalate[i]:
-                self._escalate(d)
-            d.latency_ms = d.s1_latency_ms + d.llm_latency_ms
             decisions.append(d)
+
+        # LLM calls are the bottleneck; run them concurrently when the server allows it
+        # (Ollama: OLLAMA_NUM_PARALLEL). Order and results are unaffected: every call is
+        # independent and goes through the cache.
+        todo = [decisions[i] for i in np.flatnonzero(escalate)]
+        bar = tqdm(total=len(todo), desc="cascade LLM", disable=not progress or not todo)
+        if self.concurrency == 1 or self.s2 is None:
+            for d in todo:
+                self._escalate(d)
+                bar.update()
+        else:
+            with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
+                for _ in pool.map(self._escalate, todo):
+                    bar.update()
+        bar.close()
+        for d in decisions:
+            d.latency_ms = d.s1_latency_ms + d.llm_latency_ms
         return decisions
 
     def _escalate(self, d: Decision) -> None:

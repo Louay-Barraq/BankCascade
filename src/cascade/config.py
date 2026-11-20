@@ -94,6 +94,9 @@ class LLMConfig(_Strict):
     max_tokens: int = 150
     timeout_s: float = 30
     network_retries: int = Field(1, ge=0)
+    concurrency: int = Field(1, ge=1, le=16)
+    num_ctx: int = Field(2048, ge=512)
+    keep_alive: str = "30m"
     price_per_1k_input: float = 0.00015
     price_per_1k_output: float = 0.0006
 

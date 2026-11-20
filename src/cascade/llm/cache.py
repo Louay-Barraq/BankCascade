@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ class LLMCache:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.hits = 0
         self.misses = 0
+        self._lock = threading.Lock()
 
     @staticmethod
     def key(
@@ -45,13 +47,15 @@ class LLMCache:
     def get(self, key: str) -> dict[str, Any] | None:
         path = self._path(key)
         if not path.exists():
-            self.misses += 1
+            with self._lock:
+                self.misses += 1
             return None
-        self.hits += 1
+        with self._lock:
+            self.hits += 1
         return json.loads(path.read_text(encoding="utf-8"))
 
     def put(self, key: str, entry: dict[str, Any]) -> None:
         """Atomic write (tmp file + rename) so an interrupted run never leaves half a file."""
-        tmp = self._path(key).with_suffix(".tmp")
+        tmp = self._path(key).with_suffix(f".{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self._path(key))

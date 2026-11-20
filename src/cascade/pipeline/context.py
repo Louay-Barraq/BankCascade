@@ -92,6 +92,11 @@ def build_cascade(cfg: Config, use_llm: bool = True):  # noqa: ANN201 - avoid im
             cfg.seed,
         )
     casc = Cascade(
-        get_s1(cfg), cal.temperature, Router(cal.tau, cfg.routing.min_margin), s2, cfg.llm.top_k
+        get_s1(cfg),
+        cal.temperature,
+        Router(cal.tau, cfg.routing.min_margin),
+        s2,
+        cfg.llm.top_k,
+        concurrency=cfg.llm.concurrency,
     )
     return casc, labels, cal

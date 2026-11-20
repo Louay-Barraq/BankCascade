@@ -40,6 +40,14 @@ class TransformerClassifier:
             cfg.pretrained, num_labels=n_labels
         ).to(self.device)
         self.history: list[dict[str, float]] = []
+        if self.device == "cuda":
+            log.info(
+                "Training on CUDA: %s (AMP %s)",
+                torch.cuda.get_device_name(0),
+                "on" if cfg.amp else "off",
+            )
+        else:
+            log.info("Training on %s", self.device)
 
     # ------------------------------------------------------------------ helpers
     def _encode(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor]:
@@ -103,6 +111,11 @@ class TransformerClassifier:
                 scaler.step(optim)
                 scaler.update()
                 sched.step()
+                if not torch.isfinite(loss):
+                    raise FloatingPointError(
+                        "Loss became NaN/inf. On GTX 16xx GPUs fp16 can overflow: rerun with "
+                        "--set s1.amp=false"
+                    )
                 total += loss.item() * len(b_y)
             record = {"epoch": epoch, "train_loss": total / len(y)}
 
