@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BankCascade — Design Book v1.0 · Spécimen</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg-canvas); color: var(--text-primary); font: var(--text-body); }
+  main { max-width: 1200px; margin: 0 auto; padding: var(--space-12) var(--space-6) var(--space-16); }
+  header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-12); }
+  h1 { font: var(--text-display); letter-spacing: -0.02em; margin: 0 0 var(--space-2); }
+  h2 { font: var(--text-h1); letter-spacing: -0.015em; margin: var(--space-16) 0 var(--space-6); }
+  h3 { font: var(--text-h3); margin: 0 0 var(--space-3); }
+  p.lead { color: var(--text-secondary); margin: 0; max-width: 62ch; }
+  .caption { font: var(--text-caption); letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-secondary); }
+  .mono { font-family: var(--font-mono); font-size: 14px; }
+  .grid { display: grid; gap: var(--space-6); }
+  .g2 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); } .g6 { grid-template-columns: repeat(6, 1fr); }
+  .card { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); padding: var(--space-6); }
+  .swatch { border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-default); background: var(--bg-surface); }
+  .swatch .chip { height: 72px; }
+  .swatch .meta { padding: var(--space-3); font: var(--text-small); }
+  .swatch .meta b { display: block; font-weight: 600; }
+  .swatch .meta span { color: var(--text-secondary); font-family: var(--font-mono); font-size: 12px; }
+
+  /* RouteBadge */
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: var(--radius-pill); font: 600 14px/20px var(--font-sans); border: 1px solid; }
+  .badge svg { width: 16px; height: 16px; }
+  .badge.s1 { background: var(--route-s1-tint); color: var(--route-s1-text); border-color: rgb(37 99 235 / 0.3); }
+  .badge.llm { background: var(--route-llm-tint); color: var(--route-llm-text); border-color: rgb(217 119 6 / 0.3); }
+  .badge.human { background: var(--route-human-tint); color: var(--route-human-text); border-color: rgb(220 38 38 / 0.3); }
+
+  /* ConfidenceMeter */
+  .meter { position: relative; padding-top: 22px; }
+  .meter .track { height: 8px; border-radius: var(--radius-pill); background: var(--slate-200); overflow: hidden; }
+  .meter .fill { height: 100%; border-radius: var(--radius-pill); }
+  .meter .tau { position: absolute; top: 14px; width: 2px; height: 24px; background: var(--navy-900); }
+  .meter .tau span { position: absolute; top: -18px; right: 6px; white-space: nowrap; font: 600 12px/16px var(--font-mono); color: var(--text-secondary); }
+  .meter-row { display: flex; align-items: flex-end; gap: var(--space-4); }
+  .meter-row .meter { flex: 1; }
+  .meter-row .val { font: 700 24px/28px var(--font-sans); font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+
+  /* Pipeline */
+  .pipeline { display: flex; align-items: center; justify-content: center; gap: 0; padding: var(--space-8) 0 var(--space-4); }
+  .node { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: 150px; text-align: center; }
+  .node .dot { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; color: white; }
+  .node .dot svg { width: 30px; height: 30px; }
+  .node b { font: 600 15px/20px var(--font-sans); }
+  .node small { color: var(--text-secondary); font: var(--text-small); }
+  .arrow { flex: 0 0 120px; position: relative; height: 2px; background: var(--slate-300); margin-bottom: 44px; }
+  .arrow::after { content: ""; position: absolute; right: -1px; top: -5px; border: 6px solid transparent; border-left: 8px solid var(--slate-300); border-right: 0; }
+  .arrow span { position: absolute; top: -24px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 500 12px/16px var(--font-mono); color: var(--text-secondary); }
+
+  /* DecisionCard */
+  .decision header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-6); }
+  .decision .intent { font: var(--text-h2); letter-spacing: -0.01em; }
+  .decision .raw { font: 400 13px/18px var(--font-mono); color: var(--text-secondary); }
+  .cands { display: grid; gap: var(--space-2); }
+  .cand { display: grid; grid-template-columns: 1fr 120px 52px; align-items: center; gap: var(--space-3); padding: 6px 10px; border-left: 3px solid transparent; border-radius: 4px; }
+  .cand.pick { border-left-color: var(--accent); background: var(--accent-tint); }
+  .cand .bar { height: 6px; background: var(--slate-200); border-radius: 3px; overflow: hidden; }
+  .cand .bar i { display: block; height: 100%; background: var(--route-s1); }
+  .cand .p { text-align: right; font: 500 13px/18px var(--font-mono); font-variant-numeric: tabular-nums; }
+  .llm-panel { background: var(--bg-subtle); border-radius: var(--radius-md); padding: var(--space-4); font: var(--text-small); }
+  .llm-panel em { color: var(--text-secondary); }
+
+  /* MetricTile */
+  .metric .num { font: var(--text-metric); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: var(--space-2) 0; }
+  .delta { display: inline-block; font: 600 12px/16px var(--font-sans); padding: 2px 8px; border-radius: var(--radius-pill); background: var(--accent-tint); color: var(--accent-strong); }
+  .delta.neutral { background: var(--bg-subtle); color: var(--text-secondary); }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); overflow: hidden; font: var(--text-small); }
+  th { background: var(--slate-100); text-align: left; font-weight: 600; padding: 12px 16px; }
+  td { padding: 12px 16px; border-top: 1px solid var(--border-default); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.ours td { background: var(--accent-tint); font-weight: 600; }
+  tr.ours td:first-child { box-shadow: inset 3px 0 0 var(--accent-strong); }
+
+  /* Buttons, input */
+  .btn { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; border-radius: var(--radius-md); font: 600 15px/20px var(--font-sans); border: 1px solid transparent; cursor: pointer; transition: background var(--duration-fast) var(--ease-standard); }
+  .btn.primary { background: var(--accent-strong); color: var(--text-on-accent); }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.secondary { background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-primary); }
+  .btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  textarea { width: 100%; min-height: 96px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); font: var(--text-body); color: var(--text-primary); resize: vertical; }
+  textarea::placeholder { color: var(--text-muted); }
+  .chips { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-3) 0 var(--space-4); }
+  .chips span { background: var(--bg-subtle); border-radius: var(--radius-pill); padding: 4px 12px; font: var(--text-small); color: var(--text-secondary); }
+
+  .callout { border-radius: var(--radius-md); padding: var(--space-4) var(--space-5); background: var(--accent-tint); box-shadow: inset 3px 0 0 var(--accent); }
+
+  /* Slide mock */
+  .slide { aspect-ratio: 16 / 9; background: var(--bg-canvas); border: 1px solid var(--border-default); border-radius: var(--radius-sm); position: relative; overflow: hidden; padding: 4.5% 4.5%; }
+  .slide.dark { background: var(--navy-900); color: white; }
+  .slide .num { font: 700 64px/1 var(--font-sans); color: var(--accent); }
+  .slide .t { font: 700 22px/1.2 var(--font-sans); margin-top: 8px; }
+  .slide .foot { position: absolute; bottom: 4%; left: 4.5%; right: 4.5%; display: flex; justify-content: space-between; align-items: center; font: 400 10px/1 var(--font-sans); color: var(--text-muted); }
+  .slide .mini { position: absolute; top: 5%; right: 4.5%; display: flex; gap: 4px; align-items: center; }
+  .slide .mini i { width: 10px; height: 10px; border-radius: 3px; display: block; opacity: 0.35; }
+  .slide .mini i.on { opacity: 1; }
+  .who { background: var(--bg-subtle); color: var(--text-secondary); border-radius: 999px; padding: 2px 6px; font-weight: 600; }
+  footer { margin-top: var(--space-16); color: var(--text-muted); font: var(--text-small); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+</svg>
+<main>
+  <header class="top">
+    <img src="logo.svg" alt="BankCascade" height="40">
+    <span class="caption">Design Book v1.0 · spécimen</span>
+  </header>
+  <h1>Rapide quand c'est possible, prudent quand il le faut.</h1>
+  <p class="lead">Un modèle rapide répond quand sa confiance calibrée est suffisante ; sinon un LLM choisit parmi ses propositions ; si le LLM hésite, un conseiller prend le relais.</p>
+
+  <h2>Couleurs</h2>
+  <div class="grid g6">
+    <div class="swatch"><div class="chip" style="background:var(--navy-900)"></div><div class="meta"><b>Texte</b><span>#0F1B2D · 17,3:1</span></div></div>
+    <div class="swatch"><div class="chip" style="background:var(--slate-600)"></div><div class="meta"><b>Texte 2</b><span>#475569 · 7,1:1</span></div></div>
+    <div class="swatch"><div class="chip" style="background:var(--offwhite)"></div><div class="meta"><b>Fond</b><span>#F7F8FA</span></div></div>
+    <div class="swatch"><div class="chip" style="background:var(--teal-500)"></div><div class="meta"><b>Accent</b><span>#0F9D8A · formes</span></div></div>
+    <div class="swatch"><div class="chip" style="background:var(--teal-700)"></div><div class="meta"><b>Accent fort</b><span>#0B7D6E · texte</span></div></div>
+    <div class="swatch"><div class="chip" style="background:var(--teal-50)"></div><div class="meta"><b>Teinte</b><span>#E7F6F3</span></div></div>
+  </div>
+  <h3 style="margin-top:var(--space-8)">Couleurs de route — réservées aux trois chemins</h3>
+  <div class="grid g3">
+    <div class="swatch"><div class="chip" style="background:var(--route-s1)"></div><div class="meta"><b>Modèle rapide (S1)</b><span>#2563EB · texte #1D4ED8</span></div></div>
+    <div class="swatch"><div class="chip" style="background:var(--route-llm)"></div><div class="meta"><b>LLM (S2)</b><span>#D97706 · texte #B45309</span></div></div>
+    <div class="swatch"><div class="chip" style="background:var(--route-human)"></div><div class="meta"><b>Revue humaine</b><span>#DC2626 · texte #B91C1C</span></div></div>
+  </div>
+
+  <h2>Typographie</h2>
+  <div class="card">
+    <div style="font: var(--text-display); letter-spacing:-0.02em">Affichage 40 — BankCascade</div>
+    <div style="font: var(--text-h1); margin-top:12px">Titre 1 32 — Étude comparative</div>
+    <div style="font: var(--text-h2); margin-top:12px">Titre 2 24 — Partie expérimentale</div>
+    <div style="font: var(--text-h3); margin-top:12px">Titre 3 18 — Calibration de la confiance</div>
+    <p style="max-width:62ch">Corps 16 — Le seuil τ est choisi sur la partition de calibration uniquement ; l'ensemble de test ne sert qu'au rapport final. Intention : <span class="mono">card_arrival</span>.</p>
+    <div class="caption">Légende 12 — source : results/run-static</div>
+  </div>
+
+  <h2>Composants</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>RouteBadge</h3>
+      <div style="display:flex; gap:12px; flex-wrap:wrap">
+        <span class="badge s1"><svg><use href="#i-zap"/></svg>Modèle rapide (S1)</span>
+        <span class="badge llm"><svg><use href="#i-sparkles"/></svg>LLM (S2)</span>
+        <span class="badge human"><svg><use href="#i-user"/></svg>Revue humaine</span>
+      </div>
+      <h3 style="margin-top:var(--space-8)">ConfidenceMeter</h3>
+      <div class="meter-row"><div class="meter"><div class="track"><div class="fill" style="width:97.2%; background:var(--route-s1)"></div></div><div class="tau" style="left:93.6%"><span>τ = 93,6 %</span></div></div><div class="val">97,2 %</div></div>
+      <div class="meter-row" style="margin-top:12px"><div class="meter"><div class="track"><div class="fill" style="width:71.8%; background:var(--route-llm)"></div></div><div class="tau" style="left:93.6%"><span>τ</span></div></div><div class="val">71,8 %</div></div>
+    </div>
+    <div class="card">
+      <h3>MessageInput & boutons</h3>
+      <textarea placeholder="Ex. : ma carte n'est toujours pas arrivée"></textarea>
+      <div class="chips"><span>Carte non reçue</span><span>Virement annulé</span><span>Frais de retrait</span></div>
+      <div style="display:flex; gap:12px"><button class="btn primary">Classer le message</button><button class="btn secondary">Exemple aléatoire</button></div>
+    </div>
+  </div>
+
+  <h3 style="margin-top:var(--space-8)">PipelineDiagram</h3>
+  <div class="card">
+    <div class="pipeline">
+      <div class="node"><div class="dot" style="background:var(--route-s1)"><svg><use href="#i-zap"/></svg></div><b>Modèle rapide</b><small>DistilBERT · ~20 ms</small></div>
+      <div class="arrow"><span>conf &lt; τ</span></div>
+      <div class="node"><div class="dot" style="background:var(--route-llm)"><svg><use href="#i-sparkles"/></svg></div><b>LLM</b><small>Qwen2.5 7B · top-5</small></div>
+      <div class="arrow"><span>non fiable</span></div>
+      <div class="node"><div class="dot" style="background:var(--route-human)"><svg><use href="#i-user"/></svg></div><b>Revue humaine</b><small>file d'attente</small></div>
+    </div>
+  </div>
+
+  <h3 style="margin-top:var(--space-8)">DecisionCard</h3>
+  <div class="card decision">
+    <header>
+      <div><div class="intent">Virement non reçu par le bénéficiaire</div><div class="raw">transfer_not_received_by_recipient</div></div>
+      <span class="badge llm"><svg><use href="#i-sparkles"/></svg>LLM (S2)</span>
+    </header>
+    <div class="meter-row"><div class="meter"><div class="track"><div class="fill" style="width:71.8%; background:var(--route-llm)"></div></div><div class="tau" style="left:93.6%"><span>τ = 93,6 %</span></div></div><div class="val">71,8 %</div></div>
+    <div class="grid g2" style="margin-top:var(--space-6)">
+      <div>
+        <div class="caption" style="margin-bottom:8px">Propositions du modèle rapide</div>
+        <div class="cands">
+          <div class="cand pick"><span class="mono">transfer_not_received_by_recipient</span><div class="bar"><i style="width:72%"></i></div><span class="p">0,718</span></div>
+          <div class="cand"><span class="mono">balance_not_updated_after_bank_transfer</span><div class="bar"><i style="width:17%; opacity:.6"></i></div><span class="p">0,173</span></div>
+          <div class="cand"><span class="mono">pending_transfer</span><div class="bar"><i style="width:5%; opacity:.6"></i></div><span class="p">0,051</span></div>
+        </div>
+      </div>
+      <div class="llm-panel">
+        <div class="caption" style="margin-bottom:8px">Réponse du LLM</div>
+        <div><b>Fiable :</b> oui · <b>Latence :</b> 6,8 s</div>
+        <p><em>« Le client signale un virement annulé dont l'argent n'est pas revenu. »</em></p>
+      </div>
+    </div>
+    <p class="caption" style="margin-top:16px; text-transform:none">Exemple illustratif — valeurs factices.</p>
+  </div>
+
+  <h3 style="margin-top:var(--space-8)">MetricTile</h3>
+  <div class="grid g4">
+    <div class="card metric"><div class="caption">Précision S1 (calib)</div><div class="num">89,4 %</div><span class="delta">+0,9 pt vs 5 époques</span></div>
+    <div class="card metric"><div class="caption">Couverture S1</div><div class="num">75 %</div><span class="delta neutral">cible fixée</span></div>
+    <div class="card metric"><div class="caption">Latence S1 (CPU)</div><div class="num">19,8 ms</div><span class="delta neutral">par message</span></div>
+    <div class="card metric"><div class="caption">ECE après calibration</div><div class="num">0,023</div><span class="delta neutral">déjà calibré</span></div>
+  </div>
+
+  <h3 style="margin-top:var(--space-8)">ComparisonTable & Callout</h3>
+  <div class="grid g2">
+    <table>
+      <tr><th>Système</th><th class="n">Précision</th><th class="n">Escalade</th><th class="n">Coût / 1 000</th></tr>
+      <tr><td>A′ DistilBERT seul</td><td class="n">—</td><td class="n">0 %</td><td class="n">0 $</td></tr>
+      <tr><td>B LLM seul</td><td class="n">—</td><td class="n">100 %</td><td class="n">—</td></tr>
+      <tr class="ours"><td>E Cascade calibrée</td><td class="n">—</td><td class="n">25 %</td><td class="n">—</td></tr>
+    </table>
+    <div class="callout"><div class="caption" style="color:var(--accent-strong)">À retenir</div><p style="margin:8px 0 0">Ce n'est pas la précision globale du LLM qui compte, mais sa précision <b>sur les messages où le modèle rapide hésite</b>.</p></div>
+  </div>
+
+  <h2>Gabarits de diapositives</h2>
+  <div class="grid g3">
+    <div class="slide dark"><img src="logo.svg" alt="" style="height:22px; filter: brightness(0) invert(1); opacity:.9"><div class="t" style="margin-top:9%; font-size:18px; max-width:85%">Une cascade calibrée pour classer les messages bancaires</div><div class="foot" style="color:#94A3B8"><span>Mini-projet IA · 2026</span><span>A · B</span></div></div>
+    <div class="slide"><div class="mini"><i style="background:var(--route-s1)" class="on"></i><i style="background:var(--route-llm)"></i><i style="background:var(--route-human)"></i></div><div class="num" style="margin-top:14%">04</div><div class="t">État de l'art</div><div class="foot"><img src="logo-mark.svg" height="14" alt=""><span>4 · État de l'art <span class="who">B</span></span></div></div>
+    <div class="slide"><div class="mini"><i style="background:var(--route-s1)"></i><i style="background:var(--route-llm)" class="on"></i><i style="background:var(--route-human)"></i></div><div class="t" style="font-size:16px">Le LLM choisit parmi 5 propositions</div><div class="pipeline" style="transform:scale(.55); transform-origin: left top; width:180%; padding-top:18px"><div class="node"><div class="dot" style="background:var(--route-s1)"><svg><use href="#i-zap"/></svg></div></div><div class="arrow"></div><div class="node"><div class="dot" style="background:var(--route-llm)"><svg><use href="#i-sparkles"/></svg></div></div><div class="arrow"></div><div class="node"><div class="dot" style="background:var(--route-human)"><svg><use href="#i-user"/></svg></div></div></div><div class="foot"><img src="logo-mark.svg" height="14" alt=""><span>6 · Partie expérimentale <span class="who">A</span></span></div></div>
+  </div>
+  <footer>BankCascade Design Book v1.0 · source : design/tokens.json · prototype de recherche — ne prend aucune décision bancaire réelle.</footer>
+</main>
+</body>
+</html>
