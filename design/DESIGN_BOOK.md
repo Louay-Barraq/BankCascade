@@ -1,4 +1,4 @@
-# BankCascade — Design Book v1.0
+# BankCascade — Design Book v1.1
 
 One visual language for two surfaces: the **PowerPoint presentation** (French, 10 min, Morph transitions) and the **future BankCascade web app** that will replace the Streamlit demo. If the two ever disagree, this book wins; change the book first, then both surfaces.
 
@@ -143,13 +143,13 @@ Each component is specified once and appears in both the app and the slides. App
 
 **MetricTile** — caption label (uppercase, slate-600, +0.02em) · big number (metric style) · optional delta chip (teal tint for improvement, slate tint for neutral; never red unless it is a real regression). Use for accuracy, coverage, cost, latency.
 
-**ComparisonTable** — header row slate-100, 14 px semibold; rows 48 px; numbers right-aligned tabular; our system's row highlighted with teal tint and a teal-700 left bar; ✓ / ✗ / ~ glyphs in teal-700 / slate-500 / amber-700 for pros/cons tables.
+**ComparisonTable** — header row slate-100, 14 px semibold; rows 48 px; numbers right-aligned tabular; our system's row highlighted with a teal-50 tint and teal-700 bold label (no edge bar); ✓ / ✗ / ~ glyphs in teal-700 / slate-500 / amber-700 for pros/cons tables.
 
 **Button** — primary: teal-700 fill, white 14–16 px semibold, 12 px radius, 40 px tall; hover teal-800; focus 2 px blue-600 ring with 2 px offset. Secondary: white with border-strong, navy text. Destructive actions do not exist in this product.
 
 **MessageInput** — textarea, border-strong, 12 px radius, 16 px text, placeholder « Ex. : ma carte n'est toujours pas arrivée » (slate-500); example chips below it (slate-100 pills).
 
-**Callout** — tinted panel (accent tint, or route tint) with a 3 px left bar; for "key takeaway" boxes on slides and warnings in the app.
+**Callout** — tinted panel (accent tint, or route tint), no border and no edge bar; a small teal-700 bold label ("Constat", "Problématique") opens it. Edge stripes and single-side borders read as generated filler — set a block apart with tint, never a bar. Used for "key takeaway" boxes on slides and warnings in the app.
 
 ## 8. Voice and French microcopy
 
@@ -185,4 +185,4 @@ Glossary (always the same words): *modèle rapide (S1)*, *LLM (S2)*, *revue huma
 
 - One owner; changes by pull request that edits `tokens.json`, `tokens.css` and this book together, with a screenshot of `preview.html` before/after.
 - Add a token only when a second use appears. Do not add colours: the palette is complete for this product.
-- Version: `1.0.0` today. Bump minor for additions, major if a token is renamed or removed (and list the migration).
+- Version: `1.1.0` (1.1: Callout and ComparisonTable use tints instead of a left bar; no token change). Bump minor for additions, major if a token is renamed or removed (and list the migration).
