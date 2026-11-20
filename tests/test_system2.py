@@ -76,3 +76,31 @@ def test_shuffle_deterministic_and_prompt_has_candidates() -> None:
     prompt = build_candidate_prompt("my card", a, LABELS)
     assert all(NAMES[c] in prompt for c in a) and NONE_LABEL in prompt
     assert "label_9" not in prompt
+
+
+def test_identical_concurrent_requests_call_llm_once(tmp_path) -> None:
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    class SlowClient(FakeClient):
+        def __init__(self) -> None:
+            super().__init__([])
+            self.lock = threading.Lock()
+
+        def chat_json(self, messages, schema, temperature, seed, max_tokens):
+            import time
+
+            with self.lock:
+                self.calls += 1
+            time.sleep(0.05)
+            return _ans("label_3"), {"latency_ms": 1.0, "prompt_tokens": 1, "completion_tokens": 1}
+
+    client = SlowClient()
+    s2 = System2(LLMConfig(shuffle_candidates=False), client, LABELS, tmp_path, seed=0)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(
+            pool.map(lambda _: s2.classify("same", "same text", [3, 1, 2, 4, 5]), range(8))
+        )
+    assert client.calls == 1
+    assert all(r.label == 3 for r in results)
+    assert not list(tmp_path.glob("*.tmp"))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,12 @@ class LLMCache:
         self.hits = 0
         self.misses = 0
         self._lock = threading.Lock()
+        self._key_locks: dict[str, threading.Lock] = {}
+
+    def lock_for(self, key: str) -> threading.Lock:
+        """One lock per request key: identical concurrent requests run once, then hit the cache."""
+        with self._lock:
+            return self._key_locks.setdefault(key, threading.Lock())
 
     @staticmethod
     def key(
@@ -56,6 +63,19 @@ class LLMCache:
 
     def put(self, key: str, entry: dict[str, Any]) -> None:
         """Atomic write (tmp file + rename) so an interrupted run never leaves half a file."""
-        tmp = self._path(key).with_suffix(f".{threading.get_ident()}.tmp")
+        target = self._path(key)
+        tmp = target.with_suffix(f".{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self._path(key))
+        for attempt in range(5):
+            try:
+                tmp.replace(target)
+                return
+            except PermissionError:
+                # Windows refuses to replace a file another thread/process is replacing or
+                # reading. The same key always maps to the same answer, so an existing target
+                # is as good as ours.
+                if target.exists():
+                    tmp.unlink(missing_ok=True)
+                    return
+                time.sleep(0.05 * (attempt + 1))
+        tmp.replace(target)

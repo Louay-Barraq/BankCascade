@@ -79,10 +79,25 @@ class System2:
             self.cfg.max_tokens,
             self.cfg.prompt_version,
         )
-        hit = self.cache.get(key)
-        if hit is not None:
-            return hit["raw"], hit["meta"], True
-        raw, meta = self.client.chat_json(messages, schema, temperature, seed, self.cfg.max_tokens)
+        with self.cache.lock_for(key):  # identical concurrent requests: one call, then a hit
+            hit = self.cache.get(key)
+            if hit is not None:
+                return hit["raw"], hit["meta"], True
+            raw, meta = self.client.chat_json(
+                messages, schema, temperature, seed, self.cfg.max_tokens
+            )
+            self._store(key, messages, temperature, seed, raw, meta)
+        return raw, meta, False
+
+    def _store(
+        self,
+        key: str,
+        messages: list[dict[str, str]],
+        temperature: float,
+        seed: int,
+        raw: str,
+        meta: dict,
+    ) -> None:
         self.cache.put(
             key,
             {
@@ -94,7 +109,6 @@ class System2:
                 "meta": meta,
             },
         )
-        return raw, meta, False
 
     def _sample(self, user: str, names: list[str], temperature: float, seed: int) -> SampleResult:
         schema = build_json_schema(names)
