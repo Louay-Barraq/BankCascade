@@ -40,7 +40,14 @@ function latestMetrics(kind) {
   }
   return null;
 }
-const PROBE = latestMetrics("llm-probe");
+function runMetrics(runId) {
+  const f = path.join(ROOT, "results", runId, "metrics.json");
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
+}
+// Slide 10 is pinned to the reference go/no-go probe (D-011): later probe runs (latency check,
+// prompt v2, escalated-set variants) must not silently replace it. Override with BANKCASCADE_PROBE_RUN.
+const PROBE_RUN = process.env.BANKCASCADE_PROBE_RUN || "20261120-005650_default_llm-probe";
+const PROBE = runMetrics(PROBE_RUN) ?? latestMetrics("llm-probe");
 const pct = (v, d = 1) => (v * 100).toFixed(d).replace(".", ",") + NB + "%";
 
 // ---- icons (Lucide, outline 1.75) as SVG ----

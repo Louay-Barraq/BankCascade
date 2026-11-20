@@ -89,6 +89,7 @@ class LLMConfig(_Strict):
     few_shot_examples_per_label: int = Field(2, ge=0)
     n_samples: int = Field(1, ge=1)
     min_agreement: int = Field(2, ge=1)
+    trust_rule: Literal["self_confidence", "agreement"] = "self_confidence"
     temperature: float = 0.0
     sc_temperature: float = 0.7
     max_tokens: int = 150

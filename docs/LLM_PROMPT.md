@@ -80,6 +80,7 @@ Maximum one retry. Then the item is marked invalid → human queue.
 - n = 1: trusted ⇔ valid ∧ label ≠ none_of_these ∧ confidence ≠ low
 - n = 3: trusted ⇔ majority label appears ≥ 2 times ∧ majority ≠ none_of_these
 - Not trusted → HUMAN. Never use self-reported confidence as the only signal when n = 3 is available.
+- Alternative, `llm.trust_rule: agreement` (D-011 option d): trusted ⇔ the LLM's label equals S1's top-1 label (confidence ignored). Applied after the call, so it reuses cached answers. Default stays `self_confidence`.
 
 ## 7. Example (illustrative)
 
@@ -92,3 +93,18 @@ Expected answer shape:
 {"label": "failed_transfer", "confidence": "medium", "rationale": "The customer reports a cancelled transfer whose money was not returned."}
 ```
 (Do not treat this as a ground-truth label; it only shows the format.)
+
+## 8. Prompt v2 (D-014)
+Enabled with `--config config/prompt_v2.yaml` (`llm.prompt_version: v2`). The system message, user
+template, schema and retry message are **unchanged**; two inputs differ:
+- **Descriptions:** every intent gets a hand-written one-line description
+  (`config/label_descriptions_v2.yaml`) instead of the automatic one (label name with spaces).
+  Descriptions for confusable intents state the deciding detail in capitals, e.g. `card_arrival`
+  "ordered a card that HAS NOT ARRIVED yet" vs `card_delivery_estimate` "asks HOW LONG card delivery
+  takes … (general timing question)". They were written from label names and Train examples only.
+- **Examples:** 4 Train examples per candidate instead of 2 (`few_shot_examples_per_label: 4`).
+
+v1 keeps the automatic descriptions: the default `paths.label_descriptions`
+(`data/label_descriptions.yaml`) must stay absent, otherwise v1 prompts would change under the same
+`prompt_version` and the v1 cache would silently stop matching.
+

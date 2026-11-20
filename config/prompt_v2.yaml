@@ -1,0 +1,10 @@
+# Prompt v2 (D-014): hand-written intent descriptions + 4 Train examples per label.
+# Partial override on top of default.yaml. Prompt text (system/user templates) is unchanged;
+# only the descriptions and the number of examples differ, so cached v1 answers are untouched.
+# Desktop speed settings go via --set (llm.concurrency=1, s1.eval_batch_size=512).
+run_name: prompt_v2
+paths:
+  label_descriptions: config/label_descriptions_v2.yaml
+llm:
+  prompt_version: v2
+  few_shot_examples_per_label: 4

@@ -125,12 +125,19 @@ def llm_probe(
     config: ConfigOpt = DEFAULT_CONFIG,
     set_: SetOpt = None,
     n: Annotated[int, typer.Option(help="Lowest-confidence Calibration items to probe.")] = 200,
+    modes: Annotated[
+        str, typer.Option(help="Comma-separated LLM modes: candidates, full (slow).")
+    ] = "candidates,full",
 ) -> None:
     """Day-2 go/no-go: LLM vs S1 on the n least confident Calibration items."""
     from cascade.llm.probe import run_probe
 
+    mode_list = tuple(m.strip() for m in modes.split(",") if m.strip())
+    bad = set(mode_list) - {"candidates", "full"}
+    if not mode_list or bad:
+        raise typer.BadParameter(f"unknown mode(s): {sorted(bad) or modes!r}")
     cfg = _setup(config, set_)
-    run_probe(cfg, n)
+    run_probe(cfg, n, mode_list)
 
 
 @app.command("run-static")

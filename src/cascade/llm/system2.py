@@ -46,6 +46,7 @@ class S2Result:
     trusted: bool
     none_of_these: bool
     rationale: str | None
+    confidence: str | None  # self-reported confidence of the majority answer (high|medium|low)
     candidates: list[int]  # label ids shown to the LLM (in prompt order)
     latency_ms: float
     est_cost_usd: float
@@ -141,6 +142,8 @@ class System2:
 
         ``mode="candidates"`` uses ``topk`` (S1's top-k label ids, shuffled per item);
         ``mode="full"`` shows all labels. Defaults to ``llm.mode``.
+        With ``llm.trust_rule="agreement"`` an answer is trusted only if it equals S1's
+        top-1 label, ``topk[0]`` (which is therefore required in both modes).
         """
         mode = mode or self.cfg.mode
         if mode == "candidates":
@@ -158,7 +161,12 @@ class System2:
         n = self.cfg.n_samples
         temperature = self.cfg.temperature if n == 1 else self.cfg.sc_temperature
         samples = [self._sample(user, names, temperature, self.seed + i) for i in range(n)]
-        return self._aggregate(samples, cands)
+        result = self._aggregate(samples, cands)
+        if self.cfg.trust_rule == "agreement":
+            if not topk:
+                raise ValueError("trust_rule='agreement' needs S1's top-k (topk[0] = S1 label)")
+            result.trusted = result.label is not None and result.label == topk[0]
+        return result
 
     def _aggregate(self, samples: list[SampleResult], cands: list[int]) -> S2Result:
         l2i = self.labels.label2id
@@ -183,6 +191,9 @@ class System2:
         rationale = next(
             (s.answer.rationale for s in samples if s.answer and s.answer.label == majority), None
         )
+        confidence = next(
+            (s.answer.confidence for s in samples if s.answer and s.answer.label == majority), None
+        )
         p_tok = sum(s.prompt_tokens for s in samples)
         c_tok = sum(s.completion_tokens for s in samples)
         cost = (p_tok * self.cfg.price_per_1k_input + c_tok * self.cfg.price_per_1k_output) / 1000
@@ -193,6 +204,7 @@ class System2:
             trusted=bool(trusted),
             none_of_these=none_of_these,
             rationale=rationale,
+            confidence=confidence,
             candidates=cands,
             latency_ms=sum(s.latency_ms for s in samples),
             est_cost_usd=cost,

@@ -104,3 +104,27 @@ def test_identical_concurrent_requests_call_llm_once(tmp_path) -> None:
     assert client.calls == 1
     assert all(r.label == 3 for r in results)
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_agreement_trust_rule(tmp_path) -> None:
+    """agreement: trusted iff the LLM label equals S1's top-1 (topk[0]), whatever its confidence."""
+    s2, _ = _s2(
+        tmp_path,
+        [_ans("label_3", "low"), _ans("label_1", "high"), _ans(NONE_LABEL)],
+        trust_rule="agreement",
+    )
+    agree = s2.classify("a1", "m1", [3, 1, 2, 4, 5])
+    assert agree.label == 3 and agree.trusted and agree.confidence == "low"
+    disagree = s2.classify("a2", "m2", [3, 1, 2, 4, 5])
+    assert disagree.label == 1 and not disagree.trusted
+    none = s2.classify("a3", "m3", [3, 1, 2, 4, 5])
+    assert none.none_of_these and not none.trusted
+
+
+def test_trust_rule_does_not_change_cache_key(tmp_path) -> None:
+    """Switching the trust rule reuses cached answers (it is applied after the call)."""
+    s2, client = _s2(tmp_path, [_ans("label_1")])
+    assert s2.classify("k1", "m", [3, 1, 2]).trusted
+    s2b, client_b = _s2(tmp_path, [], trust_rule="agreement")
+    assert not s2b.classify("k1", "m", [3, 1, 2]).trusted
+    assert client.calls == 1 and client_b.calls == 0

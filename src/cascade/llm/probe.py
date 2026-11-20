@@ -62,6 +62,54 @@ def complementarity(df: pd.DataFrame) -> dict[str, float | int]:
     }
 
 
+def trust_columns(df: pd.DataFrame) -> dict[str, pd.Series]:
+    """Which escalated items each trust rule would accept (candidate mode, one sample).
+
+    ``self_confidence``: valid, not ``none_of_these``, confidence ≠ low (LLM_PROMPT §6).
+    ``agreement``: the LLM's label equals S1's top-1 label.
+    """
+    answered = df["cand_label"].notna()
+    return {
+        "self_confidence": answered & (df["cand_confidence"] != "low"),
+        "agreement": answered & (df["cand_label"] == df["s1_label"]),
+    }
+
+
+def cascade_estimate(
+    df: pd.DataFrame, n_total: int, rest_correct: int
+) -> dict[str, dict[str, float]]:
+    """Cascade-level metrics on the whole split when the probed items are the escalated ones.
+
+    Items outside the probe are accepted with S1's label (``rest_correct`` of them right);
+    probed items are decided by the LLM if the trust rule accepts them, otherwise deferred
+    (deferred ≠ correct). Only meaningful when ``n`` equals the escalated count at τ.
+    """
+    n_rest = n_total - len(df)
+    llm_right = df["cand_label"] == df["gold"]
+    out: dict[str, dict[str, float]] = {}
+    for rule, accepted in trust_columns(df).items():
+        decided = n_rest + int(accepted.sum())
+        correct = rest_correct + int((accepted & llm_right).sum())
+        out[rule] = {
+            "coverage": decided / n_total,
+            "deferral_rate": 1 - decided / n_total,
+            "accuracy_on_decided": correct / decided,
+            "accuracy_escalated_decided": float(llm_right[accepted].mean())
+            if accepted.any()
+            else float("nan"),
+            "correct_over_all": correct / n_total,
+        }
+    s1_right = int((df["s1_label"] == df["gold"]).sum())
+    out["s1_only"] = {
+        "coverage": 1.0,
+        "deferral_rate": 0.0,
+        "accuracy_on_decided": (rest_correct + s1_right) / n_total,
+        "accuracy_escalated_decided": s1_right / len(df),
+        "correct_over_all": (rest_correct + s1_right) / n_total,
+    }
+    return out
+
+
 def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full")) -> dict:
     """Run S1 + LLM on the ``n`` lowest-confidence Calibration items; write a run folder."""
     splits = get_splits(cfg)
@@ -97,6 +145,7 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
                 f"{p}_valid": res.valid,
                 f"{p}_trusted": res.trusted,
                 f"{p}_none": res.none_of_these,
+                f"{p}_confidence": res.confidence,
                 f"{p}_latency_ms": res.latency_ms,
                 f"{p}_rationale": res.rationale,
             }
@@ -124,6 +173,10 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
         metrics |= _mode_metrics(df, "cand" if mode == "candidates" else "full")
     if "candidates" in modes:
         metrics["complementarity"] = complementarity(df)
+        rest = np.setdiff1d(np.arange(len(calib)), idx)
+        rest_correct = int((feats.pred[rest] == calib["label"].to_numpy()[rest]).sum())
+        metrics["calib_n"] = len(calib)
+        metrics["cascade_estimate"] = cascade_estimate(df, len(calib), rest_correct)
         metrics["go"] = bool(metrics["cand_accuracy"] > metrics["s1_accuracy"])
     (run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
