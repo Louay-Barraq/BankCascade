@@ -23,3 +23,9 @@ Thumbs.db
 .vscode/
 .idea/
 .env
+
+# Presentation build
+presentation/node_modules/
+presentation/render/
+presentation/bisect/
+presentation/render_text.md

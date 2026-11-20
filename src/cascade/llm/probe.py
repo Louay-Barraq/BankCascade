@@ -43,6 +43,24 @@ def _mode_metrics(df: pd.DataFrame, prefix: str) -> dict[str, float]:
     }
 
 
+def complementarity(df: pd.DataFrame) -> dict[str, float | int]:
+    """How S1 and the candidate-mode LLM err on the same items (needs the ``cand_*`` columns)."""
+    s1 = df["s1_label"] == df["gold"]
+    llm = df["cand_label"] == df["gold"]
+    agree = df["cand_label"] == df["s1_label"]
+    return {
+        "both_right": int((s1 & llm).sum()),
+        "s1_only_right": int((s1 & ~llm).sum()),
+        "llm_only_right": int((~s1 & llm).sum()),
+        "both_wrong": int((~s1 & ~llm).sum()),
+        "oracle_accuracy": float((s1 | llm).mean()),
+        "agree_rate": float(agree.mean()),
+        "accuracy_when_agree": float(s1[agree].mean()) if agree.any() else float("nan"),
+        "s1_accuracy_when_disagree": float(s1[~agree].mean()) if (~agree).any() else float("nan"),
+        "llm_accuracy_when_disagree": float(llm[~agree].mean()) if (~agree).any() else float("nan"),
+    }
+
+
 def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full")) -> dict:
     """Run S1 + LLM on the ``n`` lowest-confidence Calibration items; write a run folder."""
     splits = get_splits(cfg)
@@ -98,6 +116,7 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
     for mode in modes:
         metrics |= _mode_metrics(df, "cand" if mode == "candidates" else "full")
     if "candidates" in modes:
+        metrics["complementarity"] = complementarity(df)
         metrics["go"] = bool(metrics["cand_accuracy"] > metrics["s1_accuracy"])
     (run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
