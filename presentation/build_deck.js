@@ -93,6 +93,11 @@ pres.defineSlideMaster({ title: "BC_DARK", background: { color: C.navy }, object
 
 // ---- element helpers (each returns a draw(slide, dx, dy) function) ----
 const el = (draw, flags = {}) => Object.assign({ draw }, flags);
+// pptxgenjs reads a text margin array as [left, right, bottom, top] (points), not CSS order.
+// pad() takes CSS order (top, right, bottom, left) and returns what pptxgenjs expects.
+const pad = (t, r = t, b = t, l = r) => [l, r, b, t];
+// Table cell margins are in INCHES when margin[0] < 1 (points otherwise) — always pass inches.
+const CELL_PAD_IN = [0.04, 0.12, 0.04, 0.12];
 
 function text(str, o, flags) {
   return el((s, dx = 0, dy = 0) => s.addText(str, {
@@ -109,7 +114,7 @@ function image(data, o, flags) {
 function card(runs, o, flags) {
   return el((s, dx = 0, dy = 0) => s.addText(runs, {
     shape: pres.ShapeType.roundRect, rectRadius: 0.12, fill: { color: C.surface }, line: { color: C.border, width: 0.75 },
-    fontFace: FONT, color: C.text, margin: [12, 14, 12, 14], valign: "top", ...o, x: o.x + dx, y: o.y + dy,
+    fontFace: FONT, color: C.text, margin: pad(12, 14), valign: "top", ...o, x: o.x + dx, y: o.y + dy,
   }), flags);
 }
 
@@ -154,8 +159,8 @@ slides.push({
   els: [
     ...logoMark(M, 0.62, 1.4).map((o) => shape(pres.ShapeType.roundRect, { ...o.rect, line: { type: "none" } })),
     text([{ text: "Bank", options: { color: "FFFFFF" } }, { text: "Cascade", options: { color: C.teal, bold: true } }], { x: M + 0.75, y: 0.58, w: 4, h: 0.5, fontSize: 22, valign: "middle", objectName: "!!brand" }),
-    text("Une cascade calibrée pour classer les messages des clients bancaires", { x: M, y: 2.35, w: 8.2, h: 1.9, fontSize: 40, bold: true, color: "FFFFFF", objectName: "!!hero" }),
-    text("Modèle rapide → LLM → humain : rapide quand c'est possible, prudent quand il le faut.", { x: M, y: 4.35, w: 7.8, h: 0.8, fontSize: 18, color: "CBD3DE" }),
+    text("Une cascade calibrée pour classer les messages des clients bancaires", { x: M, y: 2.0, w: 8.2, h: 2.2, fontSize: 40, bold: true, color: "FFFFFF", valign: "bottom", objectName: "!!hero" }),
+    text("Modèle rapide → LLM → humain : rapide quand c'est possible, prudent quand il le faut.", { x: M, y: 4.45, w: 7.8, h: 0.8, fontSize: 18, color: "CBD3DE" }),
     text("Mini-projet IA · Novembre 2026", { x: M, y: 6.55, w: 5, h: 0.35, fontSize: 13, color: C.slateOnDark }),
     text("Prénom A · Prénom B", { x: 7.5, y: 6.55, w: 5.23, h: 0.35, fontSize: 13, color: C.slateOnDark, align: "right" }),
     // big route nodes on the right; they become the mini pipeline on the next slides (Morph)
@@ -182,8 +187,8 @@ slides.push({
     ...kicker("01", "Introduction", "A"), ...miniPipeline([]),
     ...BUBBLES.map(([msg, lab], i) => card([
       { text: msg, options: { fontSize: 18, italic: true, color: C.text, breakLine: true } },
-      { text: "→ " + lab, options: { fontSize: 13, fontFace: MONO, color: i === 2 ? C.llmText : C.text2 } },
-    ], { x: M, y: 2.0 + i * 1.45, w: 7.3, h: 1.15, objectName: `!!bubble-${i}` }, { enter: "right" })),
+      { text: "→ " + lab, options: { fontSize: 13, fontFace: MONO, color: i === 2 ? C.llmText : C.text2, paraSpaceBefore: 6 } },
+    ], { x: M, y: 2.0 + i * 1.45, w: 7.3, h: 1.15, valign: "middle", margin: pad(10, 18), objectName: `!!bubble-${i}` }, { enter: "right" })),
     text([{ text: "77", options: { fontSize: 96, bold: true, color: C.teal, breakLine: true } },
       { text: "intentions bancaires", options: { fontSize: 20, bold: true, color: C.text, breakLine: true } },
       { text: `13${NB}083 messages réels · BANKING77`, options: { fontSize: 14, color: C.text2 } }],
@@ -200,22 +205,20 @@ slides.push({
     card([
       { text: "Petit modèle spécialisé", options: { fontSize: 20, bold: true, color: C.s1Text, breakLine: true } },
       { text: "DistilBERT, entraîné sur nos données", options: { fontSize: 13, color: C.text2, breakLine: true } },
-      { text: " ", options: { fontSize: 8, breakLine: true } },
-      { text: `✓  Rapide : ~20${NB}ms par message`, options: { fontSize: 16, breakLine: true } },
-      { text: "✓  Presque gratuit à faire tourner", options: { fontSize: 16, breakLine: true } },
-      { text: "✗  Se trompe parfois avec assurance", options: { fontSize: 16, color: C.humText } },
-    ], { x: M, y: 1.95, w: 5.8, h: 2.75, fill: { color: C.s1Tint }, line: { color: C.s1Tint }, objectName: "!!opt-s1" }, { enter: "right" }),
+      { text: `✓  Rapide : ~20${NB}ms par message`, options: { fontSize: 17, paraSpaceBefore: 10, breakLine: true } },
+      { text: "✓  Presque gratuit à faire tourner", options: { fontSize: 17, paraSpaceBefore: 10, breakLine: true } },
+      { text: "✗  Se trompe parfois avec assurance", options: { fontSize: 17, paraSpaceBefore: 10, color: C.humText } },
+    ], { x: M, y: 1.95, w: 5.8, h: 2.55, margin: pad(16, 18), fill: { color: C.s1Tint }, line: { color: C.s1Tint }, objectName: "!!opt-s1" }, { enter: "right" }),
     card([
       { text: "Grand modèle de langage (LLM)", options: { fontSize: 20, bold: true, color: C.llmText, breakLine: true } },
       { text: "Qwen2.5 7B, exécuté en local", options: { fontSize: 13, color: C.text2, breakLine: true } },
-      { text: " ", options: { fontSize: 8, breakLine: true } },
-      { text: "✓  Raisonne sur les cas ambigus", options: { fontSize: 16, breakLine: true } },
-      { text: `✗  Lent : ~7${NB}s par message (notre portable)`, options: { fontSize: 16, color: C.humText, breakLine: true } },
-      { text: "✗  Coûteux à grande échelle", options: { fontSize: 16, color: C.humText } },
-    ], { x: 6.93, y: 1.95, w: 5.8, h: 2.75, fill: { color: C.llmTint }, line: { color: C.llmTint }, objectName: "!!opt-llm" }, { enter: "right" }),
-    card([{ text: "Problématique  ", options: { bold: true, color: C.tealStrong, fontSize: 13, breakLine: true } },
+      { text: "✓  Raisonne sur les cas ambigus", options: { fontSize: 17, paraSpaceBefore: 10, breakLine: true } },
+      { text: `✗  Lent : ~7${NB}s par message (notre portable)`, options: { fontSize: 17, paraSpaceBefore: 10, color: C.humText, breakLine: true } },
+      { text: "✗  Coûteux à grande échelle", options: { fontSize: 17, paraSpaceBefore: 10, color: C.humText } },
+    ], { x: 6.93, y: 1.95, w: 5.8, h: 2.55, margin: pad(16, 18), fill: { color: C.llmTint }, line: { color: C.llmTint }, objectName: "!!opt-llm" }, { enter: "right" }),
+    card([{ text: "Problématique", options: { bold: true, color: C.tealStrong, fontSize: 13, breakLine: true } },
       { text: "Comment obtenir la qualité du LLM sur les cas difficiles, au coût du petit modèle sur les cas faciles — sans jamais forcer une réponse quand personne n'est sûr ?", options: { fontSize: 19, bold: true, color: C.text } }],
-    { x: M, y: 5.0, w: 12.13, h: 1.45, fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!question" }, { enter: "right" }),
+    { x: M, y: 4.85, w: 12.13, h: 1.5, margin: pad(14, 18), valign: "middle", fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!question" }, { enter: "right" }),
   ],
 });
 
@@ -233,17 +236,17 @@ slides.push({
       const x = M + i * 4.13, y = 1.95;
       return [
         card([{ text: h, options: { fontSize: 20, bold: true, breakLine: true } }, { text: body, options: { fontSize: 15, color: C.text2 } }],
-          { x, y, w: 3.87, h: 2.35, margin: [62, 16, 14, 16], objectName: `!!why-${i}` }, { enter: "right" }),
-        image(icon(ic, C.tealStrong), { x: x + 0.22, y: y + 0.24, w: 0.5, h: 0.5, objectName: `!!why-ic-${i}` }, { enter: "right" }),
+          { x, y, w: 3.87, h: 2.35, margin: pad(62, 18, 14, 18), objectName: `!!why-${i}` }, { enter: "right" }),
+        image(icon(ic, C.tealStrong), { x: x + 0.25, y: y + 0.25, w: 0.5, h: 0.5, objectName: `!!why-ic-${i}` }, { enter: "right" }),
       ];
     }),
     card([
       { text: "Deux intentions voisines", options: { fontSize: 13, bold: true, color: C.tealStrong, breakLine: true } },
-      { text: "« Je l'attends toujours, ma carte ? »  → ", options: { fontSize: 16, italic: true } },
+      { text: "« Je l'attends toujours, ma carte ? »  → ", options: { fontSize: 16, italic: true, paraSpaceBefore: 6 } },
       { text: "card_arrival", options: { fontSize: 15, fontFace: MONO, color: C.s1Text, breakLine: true } },
-      { text: "« J'ai besoin de ma carte rapidement. »  → ", options: { fontSize: 16, italic: true } },
+      { text: "« J'ai besoin de ma carte rapidement. »  → ", options: { fontSize: 16, italic: true, paraSpaceBefore: 6 } },
       { text: "card_delivery_estimate", options: { fontSize: 15, fontFace: MONO, color: C.s1Text } },
-    ], { x: M, y: 4.6, w: 12.13, h: 1.55, fill: { color: C.subtle }, line: { color: C.subtle }, objectName: "!!pair" }, { enter: "right" }),
+    ], { x: M, y: 4.65, w: 12.13, h: 1.45, margin: pad(12, 18), valign: "middle", fill: { color: C.subtle }, line: { color: C.subtle }, objectName: "!!pair" }, { enter: "right" }),
   ],
 });
 
@@ -294,15 +297,15 @@ slides.push({
           ...marks.map((m) => ({ ...check(m), options: { ...check(m).options, fill } }))];
       });
       s.addTable([head, ...rows], {
-        x: M + dx, y: 1.95 + dy, w: 12.13, colW: [3.73, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4], rowH: 0.62,
+        x: M + dx, y: 1.95 + dy, w: 12.13, colW: [3.73, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4], rowH: [0.85, 0.62, 0.62, 0.62, 0.62],
         fontFace: FONT, fontSize: 14, color: C.text, valign: "middle", border: { type: "solid", color: C.border, pt: 0.75 },
-        margin: [0, 10, 0, 10], objectName: "!!compare",
+        margin: CELL_PAD_IN, objectName: "!!compare",
       });
     }, { enter: "right" }),
     text([{ text: "✓ ", options: { color: C.tealStrong, bold: true } }, { text: "oui   ", options: { color: C.text2 } },
       { text: "~ ", options: { color: C.llmText, bold: true } }, { text: "partiellement   ", options: { color: C.text2 } },
       { text: "✗ ", options: { color: C.muted, bold: true } }, { text: "non   ·   la précision n'est pas comparée ici : elle se mesure (partie 6)", options: { color: C.text2 } }],
-    { x: M, y: 5.25, w: 12.13, h: 0.4, fontSize: 13 }),
+    { x: M, y: 5.55, w: 12.13, h: 0.4, fontSize: 13 }),
   ],
 });
 
@@ -313,7 +316,7 @@ slides.push({
   els: [
     ...kicker("05", "Étude comparative", "A"),
     ...ROUTES.flatMap((r, i) => {
-      const x = 1.15 + i * 4.25, y = 2.35, sz = 1.25;
+      const x = M + i * 4.25, y = 2.35, sz = 1.25;
       return [
         shape(pres.ShapeType.roundRect, { x, y, w: sz, h: sz, rectRadius: 0.28, fill: { color: r.color }, line: { type: "none" }, objectName: `!!node-${r.key}` }),
         image(icon(r.icon, "FFFFFF"), { x: x + 0.3, y: y + 0.3, w: sz - 0.6, h: sz - 0.6, objectName: `!!icon-${r.key}` }),
@@ -327,13 +330,13 @@ slides.push({
       { text: h, options: { fontSize: 18, bold: true, breakLine: true } },
       { text: sub, options: { fontSize: 13, color: C.text2, breakLine: true } },
       { text: rule, options: { fontSize: 14, color: C.text } }],
-    { x: 0.6 + i * 4.25, y: 3.8, w: 3.4, h: 1.25, align: "left", objectName: `!!node-label-${i}` }, { enter: "right" })),
-    ...[0, 1].map((i) => shape(pres.ShapeType.line, { x: 2.55 + i * 4.25, y: 2.97, w: 2.7, h: 0, line: { color: C.borderStrong, width: 2, endArrowType: "triangle" }, objectName: `!!arrow-${i}` })),
-    text(`confiance < τ`, { x: 2.55, y: 2.55, w: 2.7, h: 0.3, fontSize: 12, fontFace: MONO, color: C.text2, align: "center" }),
-    text(`non fiable`, { x: 6.8, y: 2.55, w: 2.7, h: 0.3, fontSize: 12, fontFace: MONO, color: C.text2, align: "center" }),
-    card([{ text: "Boucle d'apprentissage  ", options: { bold: true, color: C.tealStrong, fontSize: 14 } },
+    { x: M + i * 4.25, y: 3.85, w: 3.6, h: 1.3, align: "left", objectName: `!!node-label-${i}` }, { enter: "right" })),
+    ...[0, 1].map((i) => shape(pres.ShapeType.line, { x: M + 1.45 + i * 4.25, y: 2.97, w: 2.6, h: 0, line: { color: C.borderStrong, width: 2, endArrowType: "triangle" }, objectName: `!!arrow-${i}` })),
+    text(`confiance < τ`, { x: M + 1.45, y: 2.55, w: 2.6, h: 0.3, fontSize: 12, fontFace: MONO, color: C.text2, align: "center" }),
+    text(`non fiable`, { x: M + 1.45 + 4.25, y: 2.55, w: 2.6, h: 0.3, fontSize: 12, fontFace: MONO, color: C.text2, align: "center" }),
+    card([{ text: "Boucle d'apprentissage   ", options: { bold: true, color: C.tealStrong, fontSize: 14 } },
       { text: "les cas difficiles étiquetés avec assurance par le LLM réentraînent le modèle rapide ; τ est recalibré à chaque tour.", options: { fontSize: 15 } }],
-    { x: M, y: 5.45, w: 12.13, h: 0.95, fill: { color: C.tealTint }, line: { color: C.tealTint }, valign: "middle", objectName: "!!loop" }, { enter: "right" }),
+    { x: M, y: 5.45, w: 12.13, h: 0.95, margin: pad(10, 18), fill: { color: C.tealTint }, line: { color: C.tealTint }, valign: "middle", objectName: "!!loop" }, { enter: "right" }),
   ],
 });
 
@@ -349,11 +352,11 @@ slides.push({
       SPLITS.forEach(([name, n, col], i) => {
         const w = (n / total) * wTot;
         out.push(card([{ text: name, options: { bold: true, color: "FFFFFF", fontSize: 14, breakLine: true } }, { text: n.toLocaleString("fr-FR").replace(/\s/g, NB), options: { color: "FFFFFF", fontSize: 13 } }],
-          { x, y, w: w - 0.06, h, fill: { color: col }, line: { color: col }, rectRadius: 0.08, margin: [8, 10, 8, 10], valign: "middle", objectName: `!!split-${i}` }, { enter: "right" }));
+          { x, y, w: w - 0.06, h, fill: { color: col }, line: { color: col }, rectRadius: 0.08, margin: pad(8, 12), valign: "middle", objectName: `!!split-${i}` }, { enter: "right" }));
         x += w;
       });
       out.push(card([{ text: "Test officiel", options: { bold: true, color: "FFFFFF", fontSize: 14, breakLine: true } }, { text: `3${NB}080 · rapport seulement`, options: { color: "FFFFFF", fontSize: 13 } }],
-        { x: 9.55, y, w: 3.18, h, fill: { color: C.navy }, line: { color: C.navy }, rectRadius: 0.08, margin: [8, 10, 8, 10], valign: "middle", objectName: "!!split-test" }, { enter: "right" }));
+        { x: 9.55, y, w: 3.18, h, fill: { color: C.navy }, line: { color: C.navy }, rectRadius: 0.08, margin: pad(8, 12), valign: "middle", objectName: "!!split-test" }, { enter: "right" }));
       out.push(text(`10${NB}003 messages d'entraînement officiels, découpés de façon stratifiée (graine 42)`, { x: M, y: 1.85, w: 8.6, h: 0.3, fontSize: 12, color: C.text2 }));
       return out;
     })(),
@@ -362,11 +365,11 @@ slides.push({
       ["gauge", "Réglages sur la calibration", "Température T et seuil τ : jamais choisis sur le test."],
       ["user", "Différé ≠ correct", "Un message transmis à un humain ne compte jamais comme juste."],
     ].flatMap(([ic, h, body], i) => {
-      const x = M + i * 4.13, y = 3.9;
+      const x = M + i * 4.13, y = 3.75;
       return [
         card([{ text: h, options: { fontSize: 17, bold: true, breakLine: true } }, { text: body, options: { fontSize: 14, color: C.text2 } }],
-          { x, y, w: 3.87, h: 1.9, margin: [58, 16, 12, 16], objectName: `!!rule-${i}` }, { enter: "right" }),
-        image(icon(ic, C.tealStrong), { x: x + 0.22, y: y + 0.22, w: 0.45, h: 0.45, objectName: `!!rule-ic-${i}` }, { enter: "right" }),
+          { x, y, w: 3.87, h: 2.1, margin: pad(58, 18, 12, 18), objectName: `!!rule-${i}` }, { enter: "right" }),
+        image(icon(ic, C.tealStrong), { x: x + 0.25, y: y + 0.24, w: 0.45, h: 0.45, objectName: `!!rule-ic-${i}` }, { enter: "right" }),
       ];
     }),
   ],
@@ -374,10 +377,10 @@ slides.push({
 
 // 9 — Le modèle rapide [A]
 const TILES = [
-  ["Précision (calibration)", `89,4${NB}%`, "5 400 messages d'entraînement"],
-  ["Bonne réponse dans le top-5", `98,2${NB}%`, "candidats envoyés au LLM"],
+  ["Précision (calibration)", `89,4${NB}%`, `5${NB}400 messages d'entraînement`],
+  ["Réponse dans le top-5", `98,2${NB}%`, "candidats envoyés au LLM"],
   ["Latence CPU", `19,8${NB}ms`, "par message, sans GPU"],
-  ["Erreur de calibration (ECE)", "0,025 → 0,023", "avant → après calibration"],
+  ["Erreur de calibration (ECE)", "0,023", `après calibration (avant${NB}: 0,025)`],
 ];
 slides.push({
   layout: "BC_CONTENT", title: "Le modèle rapide : précis, rapide, déjà bien calibré",
@@ -386,12 +389,12 @@ slides.push({
     ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1"]),
     ...TILES.map(([lab, num, sub], i) => card([
       { text: lab.toUpperCase(), options: { fontSize: 11, bold: true, color: C.text2, charSpacing: 1, breakLine: true } },
-      { text: num, options: { fontSize: i === 3 ? 30 : 44, bold: true, color: i === 0 ? C.s1Text : C.text, breakLine: true } },
+      { text: num, options: { fontSize: 44, bold: true, color: i === 0 ? C.s1Text : C.text, breakLine: true } },
       { text: sub, options: { fontSize: 13, color: C.text2 } },
-    ], { x: M + i * 3.08, y: 1.95, w: 2.88, h: 2.15, margin: [16, 16, 14, 16], objectName: `!!tile-${i}` }, { enter: "right" })),
-    card([{ text: "Constat  ", options: { bold: true, color: C.tealStrong, fontSize: 14, breakLine: true } },
+    ], { x: M + i * 3.08, y: 1.95, w: 2.88, h: 2.15, margin: pad(16, 18, 14, 18), objectName: `!!tile-${i}` }, { enter: "right" })),
+    card([{ text: "Constat", options: { bold: true, color: C.tealStrong, fontSize: 14, breakLine: true } },
       { text: `Entraîné 8 époques, DistilBERT est déjà presque calibré (T${NB}=${NB}0,99). À 5 époques il était sous-confiant (T${NB}=${NB}0,78) et la calibration divisait l'erreur par 4. Elle reste utile pour garder τ stable quand le modèle est réentraîné.`, options: { fontSize: 15 } }],
-    { x: M, y: 4.4, w: 12.13, h: 1.5, fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!finding" }, { enter: "right" }),
+    { x: M, y: 4.4, w: 12.13, h: 1.4, margin: pad(12, 18), valign: "middle", fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!finding" }, { enter: "right" }),
   ],
 });
 
@@ -429,7 +432,7 @@ slides.push({
       { text: " ", options: { fontSize: 6, breakLine: true } },
       { text: `Critère prévu : ${PROBE.go ? "GO" : "NO-GO"} → règle de confiance à revoir`, options: { fontSize: 15, bold: true, color: PROBE.go ? C.tealStrong : C.llmText } },
     ] : [{ text: "À compléter", options: { fontSize: 15, color: C.text2 } }],
-    { x: 8.5, y: 1.95, w: 4.23, h: 4.3, fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!probe-take" }, { enter: "right" }),
+    { x: 8.5, y: 1.95, w: 4.23, h: 4.3, margin: pad(16, 18), fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!probe-take" }, { enter: "right" }),
   ],
 });
 
@@ -466,11 +469,11 @@ slides.push({
   els: [
     ...kicker("07", "Conclusion et perspectives", "B"), ...miniPipeline([]),
     card([{ text: "Forces", options: { fontSize: 20, bold: true, color: C.tealStrong, breakLine: true } },
-      ...PROS.map((p, i) => ({ text: "✓  " + p, options: { fontSize: 16, breakLine: i < PROS.length - 1, paraSpaceBefore: 8 } }))],
-    { x: M, y: 1.95, w: 5.95, h: 4.3, fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!pros" }, { enter: "right" }),
+      ...PROS.map((p, i) => ({ text: p, options: { fontSize: 17, bullet: { characterCode: "2713", indent: 24 }, breakLine: i < PROS.length - 1, paraSpaceBefore: 14 } }))],
+    { x: M, y: 1.95, w: 5.95, h: 4.1, margin: pad(20, 22), fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!pros" }, { enter: "right" }),
     card([{ text: "Limites", options: { fontSize: 20, bold: true, color: C.text, breakLine: true } },
-      ...CONS.map((p, i) => ({ text: "✗  " + p, options: { fontSize: 16, color: C.text, breakLine: i < CONS.length - 1, paraSpaceBefore: 8 } }))],
-    { x: 6.78, y: 1.95, w: 5.95, h: 4.3, fill: { color: C.subtle }, line: { color: C.subtle }, objectName: "!!cons" }, { enter: "right" }),
+      ...CONS.map((p, i) => ({ text: p, options: { fontSize: 17, color: C.text, bullet: { characterCode: "2717", indent: 24 }, breakLine: i < CONS.length - 1, paraSpaceBefore: 14 } }))],
+    { x: 6.78, y: 1.95, w: 5.95, h: 4.1, margin: pad(20, 22), fill: { color: C.subtle }, line: { color: C.subtle }, objectName: "!!cons" }, { enter: "right" }),
   ],
 });
 
@@ -491,7 +494,7 @@ slides.push({
       { text: lim, options: { fontSize: 13, color: C.text2 } },
       { text: "   →   ", options: { fontSize: 14, color: C.teal, bold: true } },
       { text: next, options: { fontSize: 15, bold: true } },
-    ], { x: M, y: 1.9 + i * 0.86, w: 12.13, h: 0.72, valign: "middle", margin: [6, 16, 6, 16], objectName: `!!persp-${i}` }, { enter: "right" })),
+    ], { x: M, y: 1.9 + i * 0.86, w: 12.13, h: 0.72, valign: "middle", margin: pad(6, 18), objectName: `!!persp-${i}` }, { enter: "right" })),
   ],
 });
 

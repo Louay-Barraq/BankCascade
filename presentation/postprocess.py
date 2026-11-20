@@ -1,8 +1,11 @@
-"""Post-process the deck written by build_deck.js (pptxgenjs cannot do these three things).
+"""Post-process the deck written by build_deck.js (pptxgenjs cannot do these things).
 
 1. Write the BankCascade theme (colours from design/tokens.json, Inter fonts) into theme1.xml.
 2. Give every slide after the first a Morph transition (DESIGN_BOOK §6.1: 0.7 s, by object).
 3. Mend <c:crossesAt val="autoZero"/>, a pptxgenjs chart fault PowerPoint offers to repair.
+4. Drop chart <c:axId> references to undeclared axes (made PowerPoint repair the deck lazily,
+   when slide 10's chart was first rendered).
+5. Drop [Content_Types].xml overrides that point at parts the package does not contain.
 
 Usage: python postprocess.py BankCascade.pptx
 String edits only (no XML re-serialisation), so namespaces are left exactly as written.
@@ -79,6 +82,34 @@ def add_morph(xml: str) -> str:
     return xml.replace("</p:cSld>", "</p:cSld>" + MORPH, 1)
 
 
+def drop_undeclared_axis_ids(xml: str) -> str:
+    """Remove <c:axId> references to axes the chart never declares.
+
+    pptxgenjs writes a third axId (a 3-D series axis) into 2-D bar charts without declaring
+    that axis. The validator passes it, but PowerPoint repairs the deck the first time it
+    renders the chart's slide.
+    """
+    declared = set(re.findall(r'<c:(?:cat|val|date|ser)Ax>\s*<c:axId val="(\d+)"/>', xml))
+
+    def keep(m: re.Match[str]) -> str:
+        return m.group(0) if m.group(1) in declared else ""
+
+    return re.sub(r'<c:axId val="(\d+)"/>', keep, xml)
+
+
+def drop_dangling_overrides(xml: str, parts: set[str]) -> str:
+    """Remove <Override> entries for parts that are not in the package.
+
+    pptxgenjs declares one slideMaster override per slide (slideMaster2..N) although it writes
+    a single master; PowerPoint tolerates it, but a package should not declare absent parts.
+    """
+
+    def keep(m: re.Match[str]) -> str:
+        return m.group(0) if m.group(1).lstrip("/") in parts else ""
+
+    return re.sub(r'<Override PartName="([^"]+)"[^>]*/>', keep, xml)
+
+
 def main(path: str) -> None:
     src = Path(path)
     tmp = Path(tempfile.mkstemp(suffix=".pptx")[1])
@@ -95,9 +126,15 @@ def main(path: str) -> None:
             if m and int(m.group(1)) > 1 and not os.environ.get("NOMORPH"):
                 data = add_morph(data.decode("utf-8")).encode("utf-8")
                 slides += 1
+            if name == "[Content_Types].xml":
+                data = drop_dangling_overrides(data.decode("utf-8"), set(zin.namelist())).encode(
+                    "utf-8"
+                )
             if name.startswith("ppt/charts/") and name.endswith(".xml"):
                 bad, good = b'<c:crossesAt val="autoZero"/>', b'<c:crosses val="autoZero"/>'
                 data = data.replace(bad, good)
+                if re.fullmatch(r"ppt/charts/chart\d+\.xml", name):
+                    data = drop_undeclared_axis_ids(data.decode("utf-8")).encode("utf-8")
             zout.writestr(item, data)
     shutil.move(tmp, src)
     print(f"postprocessed {src}: theme + Morph on {slides} slides")
