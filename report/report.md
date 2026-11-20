@@ -241,7 +241,55 @@ _[TODO: confused pairs (chart 7); an LLM rescue; an LLM mistake; a deferral.]_
 
 # 8. Discussion and limitations
 
-_[TODO]_ Threats to validity (EXPERIMENTS §7): single English dataset; LLM judged against labels that are themselves noisy; simulated human; local latency depends on hardware and cost is an estimate; Stream has the same distribution as Train (no real drift); one seed. Ethics: no high-stakes use without human review.
+<!-- Structure: 8.1–8.2 are written against the results and must be revised once Section 6 is
+filled; 8.3–8.5 hold regardless of the outcome. Do not state any result here that is not in
+Section 6. -->
+
+## 8.1 When does the cascade help?
+
+_[TODO — write after Section 6. Points to address, each tied to a number in Section 6:]_
+
+- **Is escalation worth it (H1)?** Compare E with A′: how much accuracy on decided messages is gained, at what escalation and deferral rate, and what the cost and latency are relative to B. The cascade can only help if the LLM is more accurate than S1 *on the escalated messages* — report S1 accuracy on escalated vs LLM accuracy on escalated, which is the quantity the go/no-go probe measured.
+- **Does it matter which messages are escalated (H2)?** E vs C at the same escalation rate. If confidence-based escalation wins, the gain comes from sending the LLM the messages S1 actually gets wrong.
+- **Where does the LLM's strength come from?** B vs B′: if the LLM is clearly better with S1's top-5 than with all 77 intents, the two systems are complementary — S1 narrows the space, the LLM discriminates within it — rather than the LLM simply being the stronger classifier.
+- **What does deferral buy?** How much accuracy on decided messages rises because untrusted LLM answers go to humans, and how many messages that costs; how many deferrals are `none_of_these` (gold outside S1's top-5, or genuinely ambiguous).
+
+## 8.2 The role of calibration
+
+Calibration turned out to matter less than we expected. Our hypothesis H3 followed the common finding that modern networks are over-confident [@guo2017calibration]. With 5 training epochs our DistilBERT was in fact *under*-confident (fitted temperature T = 0.78), and temperature scaling reduced its calibration error on the Calibration split from 0.068 to 0.017. After training for 8 epochs — chosen because the dev loss was still falling, not for calibration — the model was already close to calibrated (T = 0.99; ECE 0.025 before and 0.023 after scaling), and the calibrated and raw thresholds for a 25 % escalation rate were almost identical (0.936 vs 0.933). This agrees with the observation that fine-tuned pre-trained Transformers tend to be reasonably well calibrated in-domain [@desai2020calibration].
+
+Two consequences follow. First, systems D and E route nearly the same messages, so their comparison says little about the value of calibration *for this model*; the 5- versus 8-epoch contrast is more informative. Second, temperature scaling still earns its place in the design as a safeguard: it costs one scalar fitted on held-out data, it never changes predictions, and in the learning loop — where S1 is retrained on different data every round — it is what keeps the meaning of τ stable. _[TODO: confirm with the per-round T and τ in the rounds table, and with the ECE on Test in Section 6.1.]_
+
+## 8.3 Threats to validity
+
+**One dataset, one language, clean text.** BANKING77 is English, single-domain and made of short, well-formed messages. Real support traffic contains typos, several requests in one message, other languages and code-switching. The relative behaviour of S1 and the LLM may differ there; in particular, the LLM's robustness to unusual phrasing is under-exercised.
+
+**Noisy reference labels.** We score both S1 and the LLM against BANKING77's labels, which are themselves imperfect: several intent pairs overlap (Section 3), and some messages could reasonably carry either label. An LLM answer counted as "wrong" may be a defensible reading, and the measured LLM label noise in the learning loop is an upper bound on real noise. A manual review of a sample of disagreements would quantify this; we did not have time to do it systematically. _[TODO: if time allows, have two team members independently label ~50 LLM–gold disagreements.]_
+
+**Simulated human reviewer.** Deferred messages are assumed to be resolved by a human, but no human was involved: we neither model human error nor the cost and delay of review. This is why our main metric never counts deferred messages as correct, and why the "oracle human" accuracy is labelled as such — it is the best case, not an estimate.
+
+**No real distribution shift.** The Stream split is drawn from the same distribution as Train, so the learning loop is tested on more of the same kind of data rather than on new products, new phrasing or seasonal changes. Any gain the loop shows is a gain from *additional, well-chosen labels*, not from adaptation to drift; and the loop's behaviour under drift — where the trust rule and threshold matter most — remains untested.
+
+**Selection of the threshold and of the target rate.** τ is chosen on Calibration for a 25 % escalation target, a value fixed in advance rather than optimised. A different target moves every cascade along its accuracy–cost curve; the risk–coverage curve and the τ sweep (Section 6.2) show the whole trade-off so that the reader is not bound to our operating point.
+
+**One seed, one run per system.** Each system was trained once (seed 42). Fine-tuning variance on BANKING77 can plausibly shift accuracy by a few tenths of a percentage point between seeds, which is the same order as some of the differences we report. Differences of that size should be read as "no clear difference" rather than as rankings.
+
+**Hardware-dependent latency and estimated cost.** Latencies were measured on one laptop with a 4-bit 7B model served one request at a time; a GPU server, batching or a hosted API would change absolute numbers by an order of magnitude. Costs are estimates from token counts and assumed prices. The comparisons that are robust to these assumptions are *ratios* — the share of messages that reach the LLM, and the cost of a cascade relative to sending everything to the LLM.
+
+**The LLM is one model with one prompt.** Results are for Qwen2.5-7B-Instruct with prompt v1 and greedy decoding. A larger or newer model, a different prompt, or self-consistency voting could change the LLM's accuracy on escalated messages, which is the single quantity that most determines whether escalation pays off.
+
+## 8.4 Ethical considerations
+
+The system is a research prototype and must not make real banking decisions without human oversight. Three design choices reflect this: the cascade can decline to answer (the human queue), deferred messages are never counted as successes, and the LLM is evaluated as a fallible component rather than an oracle — Section 7 shows messages it got wrong. Intent routing errors in a real bank are not symmetric: misrouting a report of a stolen card or of an unauthorised payment is far more harmful than misrouting a question about exchange rates. A deployment would need intent-specific thresholds or rules that always send safety-critical intents (such as `compromised_card`, `lost_or_stolen_card`, `card_payment_not_recognised`) to a human or to a fast-track queue, which our single global threshold does not provide.
+
+On data and privacy: BANKING77 is public and contains no personal information. Running the LLM locally, as we did, keeps messages on the machine; sending real customer messages to a hosted LLM API would raise data-protection questions (consent, data residency, retention) that a deployment would have to resolve before any of our cost estimates become relevant.
+
+## 8.5 Practical lessons
+
+- **Measure the LLM where it will be used.** What decides whether the cascade helps is the LLM's accuracy on the messages S1 is unsure about, not its accuracy overall. A small probe on low-confidence Calibration messages, run before the full experiments, measures exactly this at a fraction of the cost. _[TODO: one sentence on what the probe showed.]_
+- **Constrain the LLM's output.** A per-request JSON schema whose label field can only take the allowed values removes most invalid answers by construction; validation and one retry handle the rest. _[TODO: give the invalid-output rate from Section 6.]_
+- **Cache everything.** At several seconds per call on a laptop, the experiments in this report would be impractical to repeat without a response cache; with it, re-running any experiment is free and the reported latencies stay those of the first call.
+- **Budget for LLM time.** On our hardware the LLM, not model training, was the bottleneck of the project's schedule.
 
 # 9. Conclusion and future work
 
