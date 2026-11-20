@@ -1,0 +1,9 @@
+# S1 candidate (D-015): RoBERTa-base instead of DistilBERT. Partial override on default.yaml.
+# Same split, epochs, batch, schedule and early stopping as DistilBERT; only the encoder and
+# its standard fine-tuning learning rate (2e-5, the value recommended for RoBERTa-base on
+# GLUE-size tasks) differ. Chosen a priori, not tuned. Selection: Calibration accuracy only.
+run_name: s1_roberta
+s1:
+  model: roberta
+  pretrained: FacebookAI/roberta-base
+  lr: 2.0e-5

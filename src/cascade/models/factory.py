@@ -11,6 +11,7 @@ from cascade.models.base import Classifier
 from cascade.utils import Timer
 
 N_LABELS = 77
+TRANSFORMER_MODELS = ("distilbert", "roberta", "deberta")
 
 
 def model_dir(cfg: Config, model_name: str, tag: str) -> Path:
@@ -25,7 +26,7 @@ def build_model(cfg: Config, model_name: str | None = None) -> Classifier:
         from cascade.models.tfidf import TfidfClassifier
 
         return TfidfClassifier(cfg.tfidf, N_LABELS, cfg.seed)
-    if name == "distilbert":
+    if name in TRANSFORMER_MODELS:  # all fine-tuned from cfg.s1.pretrained
         from cascade.models.transformer import TransformerClassifier
 
         return TransformerClassifier(cfg.s1, N_LABELS, cfg.seed)

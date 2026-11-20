@@ -1,0 +1,11 @@
+# System 2 = the QLoRA fine-tuned LLM (D-016), served by the local Ollama.
+# Partial override on default.yaml. Must match the prompt used by `export-ft-data`:
+# v2 descriptions, NO few-shot examples (the model learned the intents in training),
+# so prompts are shorter and faster. Desktop speed settings go via --set.
+run_name: llm_ft
+paths:
+  label_descriptions: config/label_descriptions_v2.yaml
+llm:
+  model: bankcascade-qwen3b      # created with `ollama create` from the notebook's GGUF
+  prompt_version: ft1
+  few_shot_examples_per_label: 0

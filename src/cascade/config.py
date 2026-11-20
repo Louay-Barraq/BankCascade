@@ -42,7 +42,8 @@ class DataConfig(_Strict):
 
 
 class S1Config(_Strict):
-    model: Literal["distilbert", "tfidf"] = "distilbert"
+    # Name of the transformer S1 (also its artifacts folder prefix); "tfidf" = baseline A.
+    model: Literal["distilbert", "roberta", "deberta", "tfidf"] = "distilbert"
     pretrained: str = "distilbert/distilbert-base-uncased"
     max_length: int = 64
     epochs: int = 5
@@ -116,6 +117,14 @@ class EvalConfig(_Strict):
     llm_only_max_items: int | None = None
 
 
+class FinetuneConfig(_Strict):
+    """Data export for fine-tuning the System 2 LLM (D-016)."""
+
+    none_rate: float = Field(0.10, ge=0, lt=1)  # share of records whose target is none_of_these
+    negatives_model: str = "distilbert"  # S1 whose logits pick the hard negative candidates
+    output_dir: Path = Path("artifacts/finetune")
+
+
 class Config(_Strict):
     """Root configuration object."""
 
@@ -130,6 +139,7 @@ class Config(_Strict):
     llm: LLMConfig = LLMConfig()
     loop: LoopConfig = LoopConfig()
     eval: EvalConfig = EvalConfig()
+    finetune: FinetuneConfig = FinetuneConfig()
 
     def to_dict(self) -> dict[str, Any]:
         """Return a plain, YAML-serialisable dict."""

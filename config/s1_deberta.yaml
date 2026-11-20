@@ -1,0 +1,9 @@
+# S1 candidate (D-015): DeBERTa-v3-base. Partial override on default.yaml.
+# lr 2e-5 is the standard DeBERTa-v3-base fine-tuning value (chosen a priori, not tuned).
+# amp off: DeBERTa-v3 overflows in fp16 on GTX 16xx cards (NaN loss).
+run_name: s1_deberta
+s1:
+  model: deberta
+  pretrained: microsoft/deberta-v3-base
+  lr: 2.0e-5
+  amp: false

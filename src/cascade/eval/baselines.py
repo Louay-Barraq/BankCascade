@@ -70,10 +70,11 @@ def run_static(cfg: Config) -> Path:
     y_cal, y_test = calib["label"].to_numpy(), test["label"].to_numpy()
 
     # ---- System 1 + calibration (Calibration split only) ----
-    logits_cal = get_logits(cfg, calib, "calib", "distilbert")
-    logits_test = get_logits(cfg, test, "test", "distilbert")
+    tf_name = cfg.s1.model if cfg.s1.model != "tfidf" else "distilbert"  # transformer S1 (A′)
+    logits_cal = get_logits(cfg, calib, "calib", tf_name)
+    logits_test = get_logits(cfg, test, "test", tf_name)
     cal, tables = fit_calibration(cfg, logits_cal, y_cal)
-    cal.save(s1_model_dir(cfg, "distilbert"))
+    cal.save(s1_model_dir(cfg, tf_name))
     for name, table in tables.items():
         table.to_csv(run_dir / f"{name}.csv", index=False)
     log.info(
@@ -85,7 +86,7 @@ def run_static(cfg: Config) -> Path:
         cal.ece_after,
     )
 
-    s1 = get_s1(cfg, "distilbert")
+    s1 = get_s1(cfg, tf_name)
     s1_lat = measure_latency(s1, calib["text"].tolist()[: cfg.s1.latency_samples])
     raw_t = compute_features(logits_test, 1.0, cfg.llm.top_k)
     cal_t = compute_features(logits_test, cal.temperature, cfg.llm.top_k)

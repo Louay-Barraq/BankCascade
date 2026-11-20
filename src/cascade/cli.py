@@ -52,7 +52,7 @@ def prepare_data(config: ConfigOpt = DEFAULT_CONFIG, set_: SetOpt = None) -> Non
 def train_s1(
     config: ConfigOpt = DEFAULT_CONFIG,
     set_: SetOpt = None,
-    model: Annotated[str | None, typer.Option(help="distilbert | tfidf")] = None,
+    model: Annotated[str | None, typer.Option(help="transformer name or tfidf")] = None,
 ) -> None:
     """Train System 1 on Train (early stopping on a dev slice of Train)."""
     import json
@@ -138,6 +138,32 @@ def llm_probe(
         raise typer.BadParameter(f"unknown mode(s): {sorted(bad) or modes!r}")
     cfg = _setup(config, set_)
     run_probe(cfg, n, mode_list)
+
+
+@app.command("export-ft-data")
+def export_ft_data(config: ConfigOpt = DEFAULT_CONFIG, set_: SetOpt = None) -> None:
+    """Write QLoRA fine-tuning data for the System 2 LLM (Train only; D-016)."""
+    import json
+
+    from cascade.data.splits import assert_splits_disjoint, make_dev_split
+    from cascade.llm.finetune_data import build_records, write_jsonl
+    from cascade.pipeline.context import get_label_info, get_s1, get_splits
+
+    cfg = _setup(config, set_)
+    splits = get_splits(cfg)
+    assert_splits_disjoint(splits)
+    fit_df, dev_df = make_dev_split(splits.train, cfg.s1.dev_frac_of_train, cfg.seed)
+    labels = get_label_info(cfg, splits)  # descriptions/examples per the config's prompt
+    s1 = get_s1(cfg, cfg.finetune.negatives_model)
+    out = cfg.finetune.output_dir
+    summary: dict[str, object] = {"prompt_version": cfg.llm.prompt_version}
+    for name, df in (("train", fit_df), ("val", dev_df)):
+        logits = s1.predict_logits(df["text"].tolist())
+        recs = build_records(df, logits, labels, cfg.llm.top_k, cfg.finetune.none_rate, cfg.seed)
+        write_jsonl(recs, out / f"{name}.jsonl")
+        summary[name] = len(recs)
+    (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    log.info("Fine-tuning data in %s: %s", out, summary)
 
 
 @app.command("run-static")

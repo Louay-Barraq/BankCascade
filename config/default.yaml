@@ -85,3 +85,8 @@ eval:
   tau_grid_points: 101
   run_llm_only: true        # baselines B (full-label) and B' (candidates) on Test — slow
   llm_only_max_items: null  # null = full Test; an int = fixed stratified subsample (team decision)
+
+finetune:                   # export-ft-data: QLoRA data for the System 2 LLM (D-016), Train only
+  none_rate: 0.10           # share of records where gold is left out → target none_of_these
+  negatives_model: distilbert  # S1 whose logits choose the hard negative candidates
+  output_dir: artifacts/finetune

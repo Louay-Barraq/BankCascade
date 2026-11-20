@@ -1,5 +1,6 @@
 torch>=2.2
 transformers>=4.44
+sentencepiece>=0.2   # DeBERTa-v3 tokenizer
 datasets>=2.20
 scikit-learn>=1.4
 scipy>=1.11
