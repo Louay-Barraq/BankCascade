@@ -177,7 +177,52 @@ The main accuracy metric of a cascade is its **accuracy on automatically decided
 
 # 5. Experimental setup
 
-_[TODO — outline]_ Systems A, A′, B, B′, C, D, E, F, G (EXPERIMENTS §3). Hardware: Apple M1 (16 GB) for LLM inference and S1 training via MPS; optional GTX 1660 Super. LLM: qwen2.5:7b-instruct via Ollama [TODO: version]. One training seed (42); state this as a limitation. Cost assumptions (Section 4.5).
+## 5.1 Systems compared
+
+All systems are evaluated on the same Test set (3,080 messages) and every threshold, temperature and prompt is fixed beforehand on Calibration. Table 4 lists them; the code is in `eval/baselines.py` (static systems) and `loop/rounds.py` (adaptive systems), and each group is produced by one command (`run-static`, `run-rounds`).
+
+| ID | System | Description |
+|---|---|---|
+| A | TF-IDF only | Logistic regression on TF-IDF features (Section 4.2) decides every message. |
+| A′ | DistilBERT only | S1 decides every message; no escalation. |
+| B | LLM only, full labels | Every message goes to the LLM with all 77 intents listed (no S1 involved). |
+| B′ | LLM only, S1 top-5 | Every message goes to the LLM with S1's top-5 candidates — isolates the value of the LLM from the value of *routing*. |
+| C | Random escalation | The same number of messages as E is escalated, but chosen uniformly at random (fixed seed); same LLM and trust rule. |
+| D | Raw-confidence cascade | Cascade on the uncalibrated softmax (T = 1); its threshold τ_raw is chosen on Calibration for the same 25 % escalation target. |
+| E | Calibrated cascade | The full static system of Section 4: temperature scaling, τ for 25 % escalation, LLM, trust rule, human queue. |
+| F | Adaptive cascade | E after each of the 4 rounds of the learning loop (Section 4.6), with LLM labels. |
+| G | Adaptive cascade, gold labels | Same as F, but selected messages are labelled with their ground truth — an upper bound on what the loop could gain without LLM label noise. _(Stretch goal.)_ |
+
+: Table 4 — Systems compared.
+
+Comparing A′ with E tests whether escalation pays off (H1); C and D against E test whether *which* messages are escalated matters, and whether calibration matters for choosing them (H2, H3); B and B′ show what the LLM achieves alone and how much of its strength comes from the candidate restriction; F across rounds tests H4, and F against G tests H5.
+
+To keep cost bounded, B′ is run first: its prompts are a superset of those of C, D and E (they use the same S1 candidates and per-message shuffling), so the cascades are then answered from the cache. _[TODO(team): B and B′ on the full Test set require ≈ 6,000 LLM calls (several hours on our hardware). Decide whether to run them on all 3,080 messages or on a fixed stratified subsample (`eval.llm_only_max_items`); if subsampled, state the size here and report the cascades on the same subsample as well for a like-for-like comparison.]_
+
+## 5.2 Evaluation protocol
+
+The protocol follows four rules, enforced in code where possible.
+
+1. **Test is for reporting only.** No hyperparameter, threshold, temperature, prompt or selection rule is chosen by looking at Test. The prompt (version v1, Appendix A) was written from the specification before any evaluation; any later revision is developed on Calibration messages only — the feasibility probe in Section 6 uses the 200 Calibration messages on which S1 is least confident — and bumps the prompt version.
+2. **No leakage between splits.** Item-ID disjointness of Train, its dev slice, Calibration, Stream and Test — and of the cases selected from Stream for retraining — is asserted before every training run.
+3. **Deferred is not correct.** Messages deferred to the human queue are never counted as correct in the main metric; the "oracle human" variant is reported separately and labelled as such.
+4. **Selection never sees gold labels** in the LLM-label setting; a unit test makes the selection fail if it accesses the ground-truth column.
+
+Metrics are those defined in Section 4.7. Every experiment writes a results folder containing the fully resolved configuration, the git commit hash, all scalar metrics (`metrics.json`), per-message predictions, the threshold sweep and reliability tables, and the charts, so that every number in this report can be traced to a run.
+
+**Seeds.** All randomness (splits, S1 initialisation and data order, candidate shuffling, LLM sampling seed, random escalation) is derived from a single seed (42). Because of the one-week schedule each system is trained once; we therefore do not report variance across seeds, and differences of a fraction of a percentage point should not be over-interpreted (Section 8).
+
+## 5.3 Hardware, software and models
+
+All experiments ran on a single laptop: an Apple M1 with 16 GB of unified memory (macOS 27). DistilBERT was fine-tuned on the M1 GPU through PyTorch's MPS backend (≈ 13 minutes per training run of 8 epochs); S1 latency is measured separately on the CPU at batch size 1, which is the relevant setting for answering one incoming message. The LLM is **Qwen2.5-7B-Instruct** [@qwen2024qwen25] (7.6 B parameters, 4-bit `Q4_K_M` quantisation) served by Ollama 0.40.16 with Metal acceleration and a 4,096-token context window, queried sequentially (one request at a time). The full-label prompt fits comfortably in this window.
+
+Software: Python 3.14.3, PyTorch 2.15.0, Transformers 5.23.0, scikit-learn 1.9.1, NumPy 2.5.5, pandas 3.1.1. The exact dependency set is pinned by `requirements.txt` and the resolved configuration saved with every run.
+
+## 5.4 Latency and cost accounting
+
+**Latency** is wall-clock time per message. A message accepted by S1 costs S1's measured mean CPU latency; an escalated message costs S1's latency plus the total time of its LLM call(s), including a retry if one was needed. Baseline B, which does not use S1, is charged the LLM time only. LLM calls are made one at a time, so the figures are per-request latencies without batching; a production deployment with batching or a GPU server would be faster, but the *ratio* between the paths is what matters for the comparison. Because responses are cached, re-running an experiment is instant, but the cache stores and reports the latency measured on the first call.
+
+**Cost** is estimated from token counts returned by the server, priced as if served by a low-cost hosted model at $0.15 per million input tokens and $0.60 per million output tokens (configurable). Messages decided by S1 are counted as free, which ignores the (small) cost of hosting S1. We report cost per 1,000 messages and the saving of each system relative to the LLM-only baseline B. Absolute figures depend on the assumed prices; relative savings depend mainly on the escalation rate and on prompt length.
 
 # 6. Results
 

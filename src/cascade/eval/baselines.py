@@ -134,9 +134,12 @@ def run_static(cfg: Config) -> Path:
         df: pd.DataFrame,
         logits: np.ndarray,
         mask: np.ndarray | None = None,
+        uses_s1: bool = True,
     ) -> dict:
         log.info("Running system %s on %d items", name, len(df))
-        decisions = casc.process(df, logits=logits, escalate_mask=mask, s1_latency_ms=s1_ms)
+        decisions = casc.process(
+            df, logits=logits, escalate_mask=mask, s1_latency_ms=s1_ms if uses_s1 else 0.0
+        )
         frame = decisions_to_frame(decisions, gold=df["label"])
         slug = name.split()[0].replace("'", "p")
         frame.to_parquet(run_dir / f"predictions_test_{slug}.parquet", index=False)
@@ -163,6 +166,7 @@ def run_static(cfg: Config) -> Path:
             sub,
             logits_test[idx],
             all_esc,
+            uses_s1=False,  # full-label prompt needs no S1 pass → no S1 latency
         )
 
     # ---- E calibrated cascade, D raw cascade, C random escalation ----
