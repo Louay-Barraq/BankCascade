@@ -50,11 +50,44 @@ The rest of the report is organised as follows. Section 2 reviews related work, 
 
 # 2. Related work
 
-_[TODO — outline]_ Selective prediction [@geifman2017selective]; learning to defer [@madras2018predict; @mozannar2020consistent]; calibration and temperature scaling [@guo2017calibration]; LLM cascades and routing [@chen2023frugalgpt; @ong2024routellm]; intent detection on BANKING77 [@casanueva2020efficient]; active learning [@settles2009active].
+**Selective prediction and the reject option.** Allowing a classifier to abstain when it is unsure goes back to Chow's analysis of the error–reject trade-off [@chow1970optimum]. Geifman and El-Yaniv [@geifman2017selective] revisited it for deep networks: thresholding the maximum softmax probability (or another confidence score) yields a *selective classifier*, whose quality is summarised by the risk–coverage curve — error on accepted items as a function of the share of items accepted. Our System 1 routing is exactly such a selective classifier; the difference is that rejected items are not discarded but handed to a second, more expensive classifier, so the relevant curve trades coverage of the cheap model against overall accuracy and cost.
+
+**Learning to defer.** A line of work learns *when* a model should defer to a downstream expert, typically a human, and trains the model and the deferral rule jointly [@madras2018predict; @mozannar2020consistent]. These methods need training data that records the expert's behaviour and change the classifier's training objective. We use a simpler, post-hoc rule — a calibrated confidence threshold for System 1 and a validity-plus-confidence trust rule for the LLM — which needs no expert labels and leaves both models unchanged. A learned router is a natural extension (Section 9).
+
+**Calibration.** Guo et al. [@guo2017calibration] showed that modern deep networks are often over-confident and that *temperature scaling*, a single scalar fitted on held-out data, is a simple and effective fix; calibration error is usually measured with the binned expected calibration error (ECE) [@naeini2015obtaining]. For pre-trained Transformers fine-tuned on text classification, Desai and Durrett [@desai2020calibration] found that models are relatively well calibrated in-domain and that temperature scaling further reduces in-domain calibration error. Calibration matters for a cascade because the escalation threshold is only interpretable — and only stable across retraining rounds — if the confidence it thresholds means the same thing each time.
+
+**Model cascades and LLM routing.** Cascades that run cheap models first and expensive ones only when needed are an old idea in machine learning, from boosted detector cascades in vision [@viola2001rapid] to cascades of NLP models of increasing size that exit early when confident [@varshney2022model]. With LLM APIs the cost gap between models became large enough to make routing an economic question. FrugalGPT [@chen2023frugalgpt] queries a sequence of LLMs of increasing price and uses a learned scorer to decide whether to accept an answer or move to the next model; RouteLLM [@ong2024routellm] trains a router on human preference data to choose between a strong and a weak LLM per query. Our setting differs in two ways: the first stage is not an LLM but a small fine-tuned classifier, which is far cheaper and, on in-domain data, often more accurate than an LLM; and the last stage is a human queue, so the system can refuse to answer automatically.
+
+**Intent detection on BANKING77.** BANKING77 was introduced by Casanueva et al. [@casanueva2020efficient] as a single-domain, fine-grained intent detection benchmark with many semantically close intents, together with efficient dual-sentence-encoder classifiers evaluated in full-data and few-shot settings. It has since become a standard benchmark for intent classification. We do not aim to improve the state of the art on it; we use it because its mix of easy and confusable intents makes the cost–accuracy trade-off of a cascade visible.
+
+**Active learning and LLMs as annotators.** Active learning reduces labelling cost by choosing which examples to label, classically by uncertainty sampling [@lewis1994sequential; @settles2009active]. Several studies have shown that LLMs can replace or supplement human annotators for text classification at much lower cost, while also producing some label noise [@wang2021want; @gilardi2023chatgpt]. Our learning loop combines the two ideas: the cascade's own uncertainty decides which messages reach the LLM, and the LLM's trusted answers on informative messages become new training labels. Unlike *knowledge distillation* [@hinton2015distilling], the small model is not trained to match the LLM's output distribution on a transfer set; it receives hard labels for a small, selected set of hard cases, which is why we call the loop *LLM-assisted active learning*. Experiment G (gold labels instead of LLM labels) isolates the effect of LLM label noise.
+
+<!-- TODO(team): verify every reference in references.bib against the original paper before submission; they were entered from memory. -->
 
 # 3. Dataset
 
-_[TODO — outline]_ BANKING77, 10,003 train / 3,080 test, 77 intents, CC BY 4.0. Splits (Table 2 in Section 4.1). Class balance (from `data/splits/*/class_distribution.csv`). Two pairs of confusable examples.
+We use **BANKING77** [@casanueva2020efficient] (CC BY 4.0), loaded from the Hugging Face Hub (`PolyAI/banking77`). It contains 13,083 English customer-support messages from the banking domain, each labelled with exactly one of 77 intents such as `card_arrival`, `exchange_rate`, `lost_or_stolen_card` or `transfer_fee_charged`. The official split has 10,003 training and 3,080 test messages.
+
+**Class balance.** The test set is perfectly balanced (40 messages per intent). The training set is moderately imbalanced: the rarest intent (`contactless_not_working`) has 35 messages and the most frequent (`card_payment_fee_charged`) 187, with a median of 127. Because all our splits are stratified by intent, every split preserves these proportions; the per-split counts are saved with the splits (`data/splits/*/class_distribution.csv`). The smallest Calibration class has 5 messages, which is enough to fit a single temperature parameter and a global threshold but would not support per-class thresholds.
+
+**Message length.** Messages are short: 11.9 words on average in the training set (median 10, 95th percentile 29, maximum 79), and 11.0 words in the test set. With the DistilBERT tokenizer the 95th percentile is 37 tokens; only 0.3 % of training messages exceed the 64-token limit we use, and those are truncated.
+
+**Why it suits a cascade.** Most messages state their intent plainly and are easy for a fine-tuned model, but many intents are close neighbours. Table 2 lists the intent pairs S1 confused most often on the **Calibration** split (Test is not inspected for such analyses); the confusions are between intents whose distinction depends on a detail — *whether* a card has arrived versus *when* it will, a card fee versus a transfer fee, a failed top-up versus a reversed one.
+
+| Confused intent pair | Errors (Calibration, n = 1,500) |
+|---|---|
+| `card_arrival` ↔ `card_delivery_estimate` | 6 |
+| `card_not_working` ↔ `declined_card_payment` | 4 |
+| `compromised_card` ↔ `lost_or_stolen_card` | 4 |
+| `card_payment_fee_charged` ↔ `transfer_fee_charged` | 4 |
+| `top_up_failed` ↔ `top_up_reverted` | 4 |
+| `card_payment_not_recognised` ↔ `direct_debit_payment_not_recognised` | 4 |
+
+: Table 2 — Most frequent S1 confusions on the Calibration split (8-epoch DistilBERT, both directions counted).
+
+Two training examples illustrate how thin the boundary can be. *"I am still waiting on my card?"* is labelled `card_arrival`, while *"I need to get my card quickly"* is labelled `card_delivery_estimate`; *"I can't figure out why a transfer is still pending?"* is `pending_transfer`, while *"I am worried that too much time has gone by for a transfer to be completed."* is `transfer_not_received_by_recipient`. Some messages could reasonably carry either label, so a share of the remaining errors reflects label ambiguity rather than model failure; we return to this in the threats to validity (Section 8).
+
+**Splits.** We keep the official test set as Test and split the official training set into Train, Calibration and Stream (60 / 15 / 25 %, stratified, seed 42); Table 3 in Section 4.1 gives the sizes and the role of each split.
 
 # 4. Method
 
@@ -75,7 +108,7 @@ All parameters below are the values in `config/default.yaml`; the code that impl
 
 ## 4.1 Data splits
 
-The official BANKING77 test set (3,080 messages) is kept untouched as **Test** and used only for reporting. The official training set (10,003 messages) is split, stratified by intent with a fixed seed (42), into three disjoint parts (Table 2) [`data/splits.py`]:
+The official BANKING77 test set (3,080 messages) is kept untouched as **Test** and used only for reporting. The official training set (10,003 messages) is split, stratified by intent with a fixed seed (42), into three disjoint parts (Table 3) [`data/splits.py`]:
 
 | Split | Share of official train | Messages | Used for |
 |---|---|---|---|
@@ -84,7 +117,7 @@ The official BANKING77 test set (3,080 messages) is kept untouched as **Test** a
 | Stream | 25 % | 2,502 | Simulated incoming traffic for the learning loop, shuffled and cut into 4 chunks of ≈ 625 |
 | Test | official test | 3,080 | Final reporting only |
 
-: Table 2 — Data splits.
+: Table 3 — Data splits.
 
 Disjointness is enforced in code: every split carries stable item IDs, and an assertion checks that no ID appears in two splits before every training run and before every round of the learning loop (including that retraining data selected from Stream never overlaps Calibration or Test). For the low-resource variant, only a stratified 30 % of Train (1,800 messages) is kept; the remainder is discarded rather than moved to Stream, so Calibration, Stream and Test are identical across the two settings.
 
