@@ -1,4 +1,4 @@
-"""Static experiment: systems A, A', B, B', C, D, E on Test (EXPERIMENTS §3, T2.7).
+"""Static experiment on Test: systems A, A', B, B', C, D, E, E' (EXPERIMENTS §3).
 
 All thresholds/temperatures come from Calibration; Test is only used for reporting.
 Order matters for speed: B' (every Test item, candidate mode) runs first, so C, D and E —
@@ -34,6 +34,8 @@ from cascade.routing.thresholds import sweep_thresholds
 from cascade.uncertainty.calibration import reliability_bins
 from cascade.uncertainty.features import compute_features
 from cascade.utils import create_run_dir, get_logger
+
+OTHER_TRUST_RULE = {"self_confidence": "agreement", "agreement": "self_confidence"}
 
 log = get_logger(__name__)
 
@@ -105,6 +107,7 @@ def run_static(cfg: Config) -> Path:
 
     rows: list[dict] = []
     systems: dict[str, dict] = {}
+    frames: dict[str, pd.DataFrame] = {}
 
     # ---- A, A' ----
     try:
@@ -144,6 +147,7 @@ def run_static(cfg: Config) -> Path:
         frame = decisions_to_frame(decisions, gold=df["label"])
         slug = name.split()[0].replace("'", "p")
         frame.to_parquet(run_dir / f"predictions_test_{slug}.parquet", index=False)
+        frames[name] = frame
         m = cascade_metrics(frame) | {"system": name}
         systems[name] = m
         rows.append(m)
@@ -200,6 +204,23 @@ def run_static(cfg: Config) -> Path:
         test,
         logits_test,
     )
+    # E' — same cascade, the other trust rule (D-014). Same prompts → served from the cache.
+    alt_rule = OTHER_TRUST_RULE[cfg.llm.trust_rule]
+    s2_alt = System2(
+        cfg.llm.model_copy(update={"trust_rule": alt_rule}),
+        s2.client,
+        labels,
+        Path(cfg.paths.artifacts_dir) / "llm_cache",
+        cfg.seed,
+    )
+    run(
+        f"E' Calibrated cascade ({alt_rule} rule)",
+        Cascade(
+            None, cal.temperature, router, s2_alt, cfg.llm.top_k, concurrency=cfg.llm.concurrency
+        ),
+        test,
+        logits_test,
+    )
     rng = np.random.default_rng(cfg.seed)
     n_esc = int(round(m_e["escalation_rate"] * len(test)))
     mask = np.zeros(len(test), dtype=bool)
@@ -211,6 +232,19 @@ def run_static(cfg: Config) -> Path:
         logits_test,
         mask,
     )
+
+    # ---- same-subsample rows: compare B/B' with A'/E/E' on exactly the same items ----
+    if cfg.eval.run_llm_only and len(sub) < len(test):
+        ids = set(sub["id"])
+        rows.append(
+            _single_system(
+                "A' DistilBERT [B subsample]", logits_test[idx], sub["label"].to_numpy(), s1_lat
+            )
+        )
+        for name in [n for n in frames if n.startswith(("E ", "E' "))]:
+            f = frames[name]
+            m = cascade_metrics(f[f["id"].isin(ids)].reset_index(drop=True))
+            rows.append(m | {"system": f"{name} [B subsample]"})
 
     # ---- tables ----
     table = pd.DataFrame(rows).set_index("system")

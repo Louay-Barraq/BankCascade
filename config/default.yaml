@@ -6,7 +6,7 @@ run_name: default
 
 paths:
   data_dir: data
-  label_descriptions: data/label_descriptions.yaml   # optional hand-written descriptions
+  label_descriptions: config/label_descriptions_v2.yaml   # D-017: prompt v2 descriptions (frozen)
   artifacts_dir: artifacts
   results_dir: results
 
@@ -54,11 +54,11 @@ llm:
   base_url: http://localhost:11434
   model: qwen2.5:7b-instruct
   api_key_env: LLM_API_KEY  # only for openai_compat
-  prompt_version: v1
+  prompt_version: v2        # D-017 freeze (v1 = automatic descriptions, 2 examples)
   mode: candidates          # candidates | full
   top_k: 5
   shuffle_candidates: true
-  few_shot_examples_per_label: 2
+  few_shot_examples_per_label: 4   # D-014/D-017
   n_samples: 1              # 3 = self-consistency
   min_agreement: 2
   trust_rule: self_confidence  # self_confidence (LLM_PROMPT §6) | agreement (trusted iff LLM = S1 top-1)
@@ -84,7 +84,7 @@ eval:
   n_seeds: 1
   tau_grid_points: 101
   run_llm_only: true        # baselines B (full-label) and B' (candidates) on Test — slow
-  llm_only_max_items: null  # null = full Test; an int = fixed stratified subsample (team decision)
+  llm_only_max_items: 770   # D-017: B/B' on a stratified 10-per-intent Test subsample (cascades also reported on it)
 
 finetune:                   # export-ft-data: QLoRA data for the System 2 LLM (D-016), Train only
   none_rate: 0.10           # share of records where gold is left out → target none_of_these
