@@ -10,7 +10,17 @@ $seen = 0
 $lastBar = ""
 while ($true) {
     if (Test-Path $Log) {
-        $text = [IO.File]::ReadAllText($Log)   # the writer keeps the file open; ReadAllText still works
+        # The job keeps the log open for writing: open it with FileShare.ReadWrite
+        # ([IO.File]::ReadAllText would fail with "being used by another process").
+        try {
+            $fs = [IO.File]::Open($Log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            $sr = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)
+            $text = $sr.ReadToEnd()
+        } catch {
+            Start-Sleep -Seconds $EverySeconds; continue
+        } finally {
+            if ($sr) { $sr.Dispose() }; if ($fs) { $fs.Dispose() }; $sr = $null; $fs = $null
+        }
         $parts = $text -split "`r`n|`n"
         $done = $parts.Count - 1                 # last part may be an unfinished line
         for ($i = $seen; $i -lt $done; $i++) {
