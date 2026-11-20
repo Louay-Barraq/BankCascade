@@ -99,6 +99,7 @@ class LLMConfig(_Strict):
     concurrency: int = Field(1, ge=1, le=16)
     num_ctx: int = Field(2048, ge=512)
     keep_alive: str = "30m"
+    think: bool | None = None  # Ollama "think" flag for thinking models; None = not sent
     price_per_1k_input: float = 0.00015
     price_per_1k_output: float = 0.0006
 

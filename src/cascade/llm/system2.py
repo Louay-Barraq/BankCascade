@@ -79,6 +79,7 @@ class System2:
             seed,
             self.cfg.max_tokens,
             self.cfg.prompt_version,
+            self.cfg.think,
         )
         with self.cache.lock_for(key):  # identical concurrent requests: one call, then a hit
             hit = self.cache.get(key)

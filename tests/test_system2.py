@@ -128,3 +128,26 @@ def test_trust_rule_does_not_change_cache_key(tmp_path) -> None:
     s2b, client_b = _s2(tmp_path, [], trust_rule="agreement")
     assert not s2b.classify("k1", "m", [3, 1, 2]).trusted
     assert client.calls == 1 and client_b.calls == 0
+
+
+def test_think_flag_cache_key_and_payload(monkeypatch) -> None:
+    """think=None keeps old cache keys; think=False is a different key and reaches the payload."""
+    from cascade.llm.cache import LLMCache
+    from cascade.llm.client import OllamaClient
+
+    args = ("m", [{"role": "user", "content": "x"}], {"type": "object"}, 0.0, 42, 150, "v2")
+    assert LLMCache.key(*args) == LLMCache.key(*args, None)
+    assert LLMCache.key(*args, False) != LLMCache.key(*args)
+
+    sent: list[dict] = []
+
+    def fake_post(self, path, payload, headers=None):
+        sent.append(payload)
+        return {"message": {"content": "{}"}, "prompt_eval_count": 1, "eval_count": 1}, 1.0
+
+    monkeypatch.setattr(OllamaClient, "_post", fake_post)
+    for think in (None, False):
+        OllamaClient(LLMConfig(think=think)).chat_json(
+            [{"role": "user", "content": "x"}], {}, 0.0, 1, 10
+        )
+    assert "think" not in sent[0] and sent[1]["think"] is False

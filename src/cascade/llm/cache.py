@@ -36,9 +36,14 @@ class LLMCache:
         seed: int | None,
         max_tokens: int,
         prompt_version: str,
+        think: bool | None = None,
     ) -> str:
-        """sha256 over everything that can change the response."""
-        return sha256_text(
+        """sha256 over everything that can change the response.
+
+        ``think`` (thinking models) only enters the key when set, so keys of runs that never
+        used it — every answer cached before the switch existed — are unchanged.
+        """
+        parts = [
             model,
             json.dumps(messages, sort_keys=True, ensure_ascii=False),
             json.dumps(schema, sort_keys=True),
@@ -46,7 +51,10 @@ class LLMCache:
             repr(seed),
             str(max_tokens),
             prompt_version,
-        )
+        ]
+        if think is not None:
+            parts.append(f"think={think}")
+        return sha256_text(*parts)
 
     def _path(self, key: str) -> Path:
         return self.dir / f"{key}.json"

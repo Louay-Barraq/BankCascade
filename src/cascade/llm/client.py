@@ -72,6 +72,8 @@ class OllamaClient(_HTTPClient):
             "options": options,
             "keep_alive": self.cfg.keep_alive,
         }
+        if self.cfg.think is not None:  # thinking models (e.g. Qwen3.5): false = answer directly
+            payload["think"] = self.cfg.think
         data, latency = self._post("/api/chat", payload)
         raw = data.get("message", {}).get("content", "")
         prompt_text = " ".join(m["content"] for m in messages)
