@@ -671,15 +671,38 @@ slides.push({
   ],
 });
 
-// 12 — Boucle d'apprentissage [A]  (results pending)
+// 12 — Boucle d'apprentissage [A] — one stacked route bar per round (reads the latest run-rounds).
+const ROUNDS = (() => {
+  const dir = path.join(ROOT, "results");
+  if (!fs.existsSync(dir)) return null;
+  const runs = fs.readdirSync(dir).filter((d) => d.includes("run-rounds") && fs.existsSync(path.join(dir, d, "rounds.csv"))).sort();
+  if (!runs.length) return null;
+  const lines = fs.readFileSync(path.join(dir, runs[runs.length - 1], "rounds.csv"), "utf8").trim().split(/\r?\n/);
+  const head = lines[0].split(",");
+  return lines.slice(1).map((ln) => Object.fromEntries(ln.split(",").map((v, i) => [head[i], Number(v)])));
+})();
 slides.push({
   layout: "BC_CONTENT", title: "La boucle d'apprentissage, tour après tour",
-  notes: "[A · 0:30] À compléter après run-rounds : part des messages traités par le modèle rapide, par le LLM et par un humain, du tour 0 au tour 4.",
+  notes: ROUNDS && ROUNDS.length > 1
+    ? `[A · 0:30] Après chaque tour, les cas difficiles étiquetés par le LLM réentraînent le modèle rapide, et τ est recalibré. Du tour 0 au tour ${ROUNDS.length - 1}, la précision du modèle rapide passe de ${pct(ROUNDS[0].s1_accuracy)} à ${pct(ROUNDS[ROUNDS.length - 1].s1_accuracy)}, et la part qu'il peut garder à précision fixe de ${pct(ROUNDS[0].s1_coverage_at_target_acc, 0)} à ${pct(ROUNDS[ROUNDS.length - 1].s1_coverage_at_target_acc, 0)}. ${ROUNDS[ROUNDS.length - 1].selected_cum} cas ont été ajoutés, avec ${pct(ROUNDS[ROUNDS.length - 1].llm_label_noise, 0)} d'étiquettes fausses.`
+    : "[A · 0:30] À compléter après run-rounds : part des messages traités par le modèle rapide, par le LLM et par un humain, du tour 0 au tour 4.",
   els: [
     ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1", "llm", "hum"]),
-    card([{ text: "Résultats en cours — run-rounds", options: { fontSize: 18, bold: true, color: C.text2, breakLine: true } },
-      { text: "Répartition S1 / LLM / humain par tour et couverture du modèle rapide à précision fixe", options: { fontSize: 14, color: C.text2 } }],
-    { x: M, y: 1.95, w: 12.13, h: 4.4, fill: { color: C.subtle }, line: { color: C.borderStrong, dashType: "dash" }, align: "center", valign: "middle", objectName: "!!rounds" }, { enter: "right" }),
+    ...(ROUNDS && ROUNDS.length ? ROUNDS.flatMap((r, i) => {
+      const y = 2.0 + i * 0.72, x0 = M + 1.3, wTot = 7.6;
+      const s1 = r.s1_coverage, hum = r.deferral_rate, llm = Math.max(0, r.escalation_rate - hum);
+      const seg = (x, w, color, label, k) => w > 0.004 ? [card([{ text: w > 0.07 ? label : "", options: { fontSize: 12, bold: true, color: "FFFFFF" } }],
+        { x, y, w: Math.max(0.02, w * wTot), h: 0.48, rectRadius: 0.06, margin: pad(0, 6), align: "center", valign: "middle", fill: { color }, line: { color }, objectName: `!!round-${i}-${k}` }, { enter: "right" })] : [];
+      return [
+        text(`Tour ${r.round}`, { x: M, y, w: 1.2, h: 0.48, fontSize: 15, bold: true, valign: "middle", objectName: `!!round-lab-${i}` }, { enter: "right" }),
+        ...seg(x0, s1, C.s1, pct(s1, 0), "s1"), ...seg(x0 + s1 * wTot, llm, C.llm, pct(llm, 0), "llm"), ...seg(x0 + (s1 + llm) * wTot, hum, C.hum, pct(hum, 0), "hum"),
+        text([{ text: `${pct(r.cascade_accuracy_deferred_wrong)}`, options: { bold: true } }, { text: `  ·  S1 ${pct(r.s1_accuracy)}`, options: { color: C.text2, fontSize: 12 } }],
+          { x: x0 + wTot + 0.15, y, w: 3.2, h: 0.48, fontSize: 15, valign: "middle", objectName: `!!round-val-${i}` }, { enter: "right" }),
+      ];
+    }).concat([text("Barres : qui décide (modèle rapide · LLM · conseiller) · à droite : précision de la cascade (transmis = erreur) et du modèle rapide seul, sur le test", { x: M, y: 6.0, w: 12, h: 0.3, fontSize: 11, color: C.muted })])
+      : [card([{ text: "Résultats en cours — run-rounds", options: { fontSize: 18, bold: true, color: C.text2, breakLine: true } },
+        { text: "Répartition S1 / LLM / humain par tour et couverture du modèle rapide à précision fixe", options: { fontSize: 14, color: C.text2 } }],
+      { x: M, y: 1.95, w: 12.13, h: 4.4, fill: { color: C.subtle }, line: { color: C.borderStrong, dashType: "dash" }, align: "center", valign: "middle", objectName: "!!rounds" }, { enter: "right" })]),
   ],
 });
 
