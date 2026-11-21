@@ -32,4 +32,13 @@ presentation/render_text.md
 
 # Transfer bundle (data + models + LLM cache, too big for git)
 bankcascade-artifacts.zip
+
+# Fine-tuned LLM weights (GGUF from the Kaggle notebooks, several GB; live in artifacts/models/llm/)
+*.gguf
+
+# Background-run logs (scripts/run_logged.ps1, scripts/probe_candidates.ps1, ollama pull)
 logs/
+
+# Office lock / auto-repair files (PowerPoint)
+~$*
+*Repaired.pptx
