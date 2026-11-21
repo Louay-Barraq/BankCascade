@@ -34,7 +34,7 @@ Other commands: `calibrate`, `llm-probe --n 375 --modes candidates` (the escalat
 
 **Long runs on the Windows desktop** — run in the background with a log and a read-only watcher window (clicking in it cannot pause the job):
 ```powershell
-.\scriptsun_logged.ps1 -Name static run-static --config config/desktop.yaml --set llm.concurrency=1
+.\scripts\run_logged.ps1 -Name static run-static --config config/desktop.yaml --set llm.concurrency=1
 .\scripts\probe_candidates.ps1                                  # zero-shot probes of candidate LLMs
 .\scripts\import_ft_model.ps1 -Gguf <file.gguf> -Name <ollama-name>  # fine-tuned System 2 into Ollama
 ```
