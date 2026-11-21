@@ -4,13 +4,24 @@
 # Thinking models (per `ollama show` capabilities) get llm.think=false.
 # Usage (repo root):  .\scripts\probe_candidates.ps1
 #                     .\scripts\probe_candidates.ps1 -Models qwen3.5:9b,llama3.1:8b
-param([string[]]$Models = @("qwen3.5:9b", "gemma4:e4b", "llama3.1:8b"))
+#                     .\scripts\probe_candidates.ps1 -FtModels bankcascade-qwen7b   # fine-tuned: prompt ft1
+param(
+    [string[]]$Models = @("qwen3.5:9b", "gemma4:e4b", "llama3.1:8b"),
+    [string[]]$FtModels = @()   # fine-tuned System 2 models (config/llm_ft.yaml), probed first
+)
 $root = Split-Path $PSScriptRoot -Parent
 New-Item -ItemType Directory -Force (Join-Path $root "logs") | Out-Null
 $log = Join-Path $root "logs\candidates.log"
 $py = Join-Path $root ".venv\Scripts\python.exe"
 
 $steps = @()
+foreach ($m in $FtModels) {
+    ollama show $m *> $null
+    if ($LASTEXITCODE -ne 0) { Write-Host "skip $m (not in Ollama)" -ForegroundColor Yellow; continue }
+    $tag = ($m -replace "[:.]", "-")
+    Write-Host "$m (fine-tuned) -> run_name ft-$tag"
+    $steps += "echo ===== $m & `"$py`" -m cascade.cli llm-probe --n 375 --modes candidates --config config/llm_ft.yaml --set llm.concurrency=1 --set llm.timeout_s=120 --set s1.eval_batch_size=512 --set llm.model=$m --set run_name=ft-$tag"
+}
 foreach ($m in $Models) {
     $info = (ollama show $m 2>$null) -join "`n"
     if ($LASTEXITCODE -ne 0) { Write-Host "skip $m (not pulled)" -ForegroundColor Yellow; continue }
