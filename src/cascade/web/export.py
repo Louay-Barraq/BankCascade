@@ -25,7 +25,7 @@ WEB_DATA_DIR = Path("app/web/data")
 
 
 def _latest(results_dir: Path, kind: str) -> Path | None:
-    """Newest finished run of ``kind`` ("run-static", "run-rounds" also matches "run-rounds-llm")."""
+    """Newest finished run of ``kind`` (``run-rounds`` also matches ``run-rounds-llm``)."""
     runs = sorted(p for p in results_dir.glob(f"*_{kind}*") if (p / "metrics.json").exists())
     return runs[-1] if runs else None
 
