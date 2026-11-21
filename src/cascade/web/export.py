@@ -156,6 +156,16 @@ def export_web_data(
     names = label_names(cfg)
     metrics = json.loads((static_run / "metrics.json").read_text(encoding="utf-8"))
     table = pd.read_csv(static_run / "main_table.csv")
+    if not table["system"].str.startswith("B LLM-only").any():  # B kept from an earlier run (D-018)
+        for older in sorted(results_dir.glob("*_run-static"), reverse=True):
+            t = older / "main_table.csv"
+            if older != static_run and t.exists():
+                prev = pd.read_csv(t)
+                b = prev[prev["system"] == "B LLM-only (full labels)"].copy()
+                if len(b):
+                    b["system"] = f"B LLM-only (full labels) [run {older.name[:15]}]"
+                    table = pd.concat([table, b], ignore_index=True)
+                    break
     sweep = pd.read_csv(static_run / "threshold_sweep.csv")
     frames = {
         p.stem.replace("predictions_test_", ""): pd.read_parquet(p)

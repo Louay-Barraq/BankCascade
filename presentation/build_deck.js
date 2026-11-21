@@ -624,6 +624,15 @@ const STATIC = (() => {
     const r = Object.fromEntries(head.map((h, i) => [h, i === 0 ? cells[0] : Number(cells[i])]));
     if (!r.system.includes("[B subsample]")) rows[r.system.split(" ")[0]] = r;
   }
+  if (!rows.B) { // B (77 labels) is kept from an earlier run in the final setup (D-018)
+    for (const older of runs.slice().reverse()) {
+      if (older === pick) continue;
+      const t = fs.readFileSync(path.join(dir, older, "main_table.csv"), "utf8").trim().split(/\r?\n/);
+      const h0 = t[0].split(",");
+      const line = t.find((ln) => ln.startsWith("B LLM-only (full labels),"));
+      if (line) { const c = line.split(","); rows.B = Object.fromEntries(h0.map((h, i) => [h, i === 0 ? c[0] : Number(c[i])])); break; }
+    }
+  }
   return { run: pick, rows };
 })();
 const SYS_FR = { "A'": "Modèle rapide seul", "B'": "LLM seul · 5 propositions", "B": "LLM seul · 77 intentions",
