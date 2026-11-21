@@ -265,7 +265,33 @@ Three findings drove the final design. First, **the zero-shot LLM is weaker than
 Following the rule fixed before these probes (adopt a new System 2 only if it beats 0.584 by at least 3 points), the fine-tuned Qwen2.5-7B became System 2; E″ and E‴ were added to the Test evaluation as the improvement found on Calibration, while E keeps the pre-specified rule (D-018).
 
 ## 6.3 Static cascade vs baselines (Test)
-_[TODO: final main table (run `*_final_run-static`); risk–coverage curve (chart 1); τ chart (chart 2); system comparison (chart 4).]_
+
+Table 6 reports every system on the official Test set (run `20261121-052323_final_run-static`; B from run `20261120-193220`, zero-shot Qwen2.5-7B). The strict column counts a message sent to a human as an error; p-values are exact McNemar tests against A′ on the same 3,080 messages (strict correctness).
+
+| System | Acc. on decided | Acc., deferred = wrong | S1 decides | To human | Cost / 1,000 msgs | Mean latency | vs A′ (fixed / broken, p) |
+|---|---|---|---|---|---|---|---|
+| A — TF-IDF | 0.864 | 0.864 | 100 % | 0 % | $0 | 1 ms | |
+| A′ — DistilBERT alone | 0.913 | 0.913 | 100 % | 0 % | $0 | 70 ms | |
+| B′ — LLM alone, top-5 † | 0.923 | 0.901 | 0 % | 2.3 % | $0.063 | 2.9 s | |
+| B — LLM alone, 77 labels † ‡ | 0.670 | 0.669 | 0 % | 0.1 % | $0.276 | 12.8 s | |
+| C — random escalation | 0.911 | 0.908 | 74 % | 0.3 % | $0.016 | 0.80 s | 18 / 34, p = 0.04 |
+| D — raw-confidence cascade | 0.928 | 0.914 | 74 % | 1.5 % | $0.016 | 0.79 s | |
+| E — calibrated cascade, self-confidence | **0.928** | 0.914 | 74 % | 1.5 % | $0.016 | 0.79 s | 89 / 87, p = 0.94 |
+| E′ — agreement rule | **0.958** | 0.885 | 74 % | 7.7 % | $0.016 | 0.79 s | 0 / 87 |
+| **E″ — fusion rule** | 0.922 | **0.922** | 74 % | **0 %** | $0.016 | 0.79 s | **51 / 23, p = 0.0015** |
+| E‴ — fusion + 5 % budget | 0.944 | 0.906 | 74 % | 4.1 % | $0.016 | 0.79 s | 25 / 47, p = 0.013 |
+
+: Table 6 — Static systems on Test. † on the stratified 770-message subsample (A′ there: 0.904; E″: 0.922; E: 0.916 strict). ‡ zero-shot model, earlier run.
+
+**H1 — partly.** The pre-specified cascade E is more accurate than S1 alone on the messages it decides (0.928 vs 0.913 at 98.5 % coverage), but once its 1.5 % deferrals count as errors the difference vanishes (0.914 vs 0.913; the LLM fixes 89 of S1's errors and breaks 87 messages, deferrals included). On the 792 escalated messages S1 and the fine-tuned LLM are equally accurate (70.3 % vs 70.6 %) but right on different messages (each alone on 87–89), the same complementarity seen on Calibration. The **fusion rule** turns it into a real gain: E″ reaches **0.922 without deferring any message**, +0.9 points over S1 alone, significant (51 vs 23 discordant messages, p = 0.0015). This rule was chosen on Calibration (Section 6.2) and transferred to Test unchanged.
+
+**H2 — yes.** Escalating the same number of randomly chosen messages (C) is *worse* than not escalating at all (0.908, p = 0.04): random messages are mostly easy ones that S1 already gets right, and the LLM is slightly less accurate than S1 on them. Confidence-based routing is what makes the LLM useful.
+
+**H3 — no effect here.** With T = 0.99, the raw-confidence cascade D and the calibrated cascade E route almost the same messages and obtain identical accuracy; ECE on Test moves from 0.020 to 0.022 (Section 6.1).
+
+**Accuracy versus human work.** Deferral buys accuracy on what remains automated: the agreement rule E′ is right on 95.8 % of the messages it decides and fusion with a 5 % budget (E‴) on 94.4 %, at the price of 7.7 % and 4.1 % of messages for human review. Whether that is worth it is a business decision, and the threshold that sets the budget was fixed on Calibration (5 % there, 4.1 % on Test).
+
+**Cost and latency.** The fine-tuned LLM used alone with S1's candidates (B′) is slightly more accurate than S1 on the messages it decides (0.923 vs 0.904 on the same subsample; 0.901 vs 0.904 once its 2.3 % deferrals count as errors), but it costs about four times as much as the cascade and is about 40 times slower than S1. Every cascade sends a quarter of the traffic to the LLM and costs ≈ $0.016 per 1,000 messages — 74 % less than B′ and 94 % less than the 77-label LLM — with a mean latency of 0.8 s instead of 2.9 s (B′) or 12.8 s (B).
 
 ## 6.4 Learning loop
 _[TODO: rounds table; routing per round (chart 5); learning progression (chart 6); F vs G if completed.]_
