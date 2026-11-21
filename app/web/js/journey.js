@@ -52,7 +52,7 @@ function applyRules(tr, weight) {
 // ---- the pipeline drawing ----
 function pipelineSVG() {
   const blue = css("--route-s1"), amber = css("--route-llm"), red = css("--route-human"), teal = css("--accent");
-  const svg = s("svg", { viewBox: "0 0 1000 380", role: "img", "aria-label": "Schéma de la cascade" });
+  const svg = s("svg", { viewBox: "0 56 1000 288", role: "img", "aria-label": "Schéma de la cascade" });
   const edge = (id, d) => s("path", { id, d, class: "edge" });
   svg.append(
     edge("e0", "M96,200 L174,200"), edge("e1", "M246,200 L344,200"),
@@ -112,11 +112,20 @@ async function travel(svg, edgeId, color, dur = 1200) {
 }
 const pulse = (svg, id) => { const n = svg.querySelector(`#${id}`); n.classList.remove("pulse", "working"); void n.getBBox(); n.classList.add("pulse"); };
 const working = (svg, id, on = true) => svg.querySelector(`#${id}`).classList.toggle("working", on);
-const STEPS = ["Lecture par S1", "Seuil τ", "LLM", "Règle de confiance", "Décision"];
 const SPEEDS = { slow: { fr: "Lente", k: 1.6 }, normal: { fr: "Normale", k: 1 }, fast: { fr: "Rapide", k: 0.45 } };
 
 
 // ---- page ----
+// Layout is fixed from the start: the diagram, a caption line and four step panels (S1, threshold, LLM,
+// decision) of constant size. Playing a message only fills the panels, so nothing grows or rescales.
+const PANELS = [
+  { title: "Modèle rapide (S1)", color: "--route-s1", lines: 5 },
+  { title: "Seuil de confiance τ", color: "--text-primary", lines: 3 },
+  { title: "LLM (S2)", color: "--route-llm", lines: 4 },
+  { title: "Règle et décision", color: "--accent", lines: 4 },
+];
+const STATE_FR = { wait: "En attente", active: "En cours…", done: "Terminé", skip: "Non sollicité" };
+
 export function renderJourney(root, state) {
   const { meta } = state;
   if (!meta) { root.append(h("p", {}, "Données introuvables : lancez `python -m cascade.cli export-web-data`.")); return; }
@@ -131,10 +140,10 @@ export function renderJourney(root, state) {
   const go = h("button", { class: "btn primary", disabled: true }, "Classer");
   const status = h("p", { class: "muted", style: "font:var(--text-small);margin-top:var(--space-2)" },
     state.live ? `Mode direct : S1 + ${meta.s2_model} (réponses LLM mises en cache).`
-      : "Démo hors ligne : choisissez un exemple pré-calculé du jeu de test. Pour vos propres messages : python -m cascade.cli serve.");
+      : h("span", { title: "Pour classer vos propres messages : python -m cascade.cli serve" }, "Démo hors ligne : exemples pré-calculés."));
   const segOf = (opts, cur, label, onPick) => {
     const el = h("div", { class: "seg", role: "group", "aria-label": label },
-      Object.entries(opts).map(([k, v]) => h("button", { class: k === cur ? "on" : "", "data-k": k,
+      Object.entries(opts).map(([k, v]) => h("button", { class: k === cur ? "on" : "", "data-k": k, title: v.help || null,
         onclick: () => { el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === k)); onPick(k); } }, v.fr)));
     return el;
   };
@@ -155,7 +164,7 @@ export function renderJourney(root, state) {
       selected = ex; text.value = ex.text; current = null;
       chipEls.forEach((c) => c.classList.toggle("selected", c === el));
       resetStage();
-      caption.innerHTML = "Message prêt. Cliquez sur <b>Classer</b> pour suivre son parcours.";
+      say("", "Message prêt. Cliquez sur <b>Classer</b> pour suivre son parcours.");
       refreshGo();
     } }, h("span", { class: "tag" }, KIND_FR[ex.kind]), ex.text.length > 60 ? ex.text.slice(0, 58) + "…" : ex.text);
     chipEls.push(el);
@@ -167,24 +176,38 @@ export function renderJourney(root, state) {
   });
 
   const svg = pipelineSVG();
-  const steps = h("div", { class: "steps" }, STEPS.map((t) => h("span", {}, t)));
-  const caption = h("div", { class: "stage-caption", "aria-live": "polite" }, "Choisissez un exemple ou écrivez un message, puis cliquez sur Classer.");
-  const card = h("div", { class: "card decision" });
+  const capNum = h("span", { class: "n" });
+  const capText = h("span", {});
+  const caption = h("div", { class: "stage-caption", "aria-live": "polite" }, capNum, capText);
+  const say = (n, html) => { capNum.textContent = n; capText.innerHTML = html; };
+  say("", "Choisissez un exemple ou écrivez un message, puis cliquez sur <b>Classer</b>.");
+
+  const panels = PANELS.map((p, i) => {
+    const st = h("span", { class: "st" });
+    const body = h("div", { class: "body" });
+    const el = h("section", { class: "jpanel", style: `--pc:var(${p.color})` },
+      h("header", {}, h("span", { class: "num" }, String(i + 1)), h("b", {}, p.title), st), body);
+    return { el, st, body, lines: p.lines };
+  });
+  const setPanel = (i, stt) => { const p = panels[i]; p.el.dataset.state = stt; p.st.textContent = STATE_FR[stt]; };
+  const placeholder = (p) => h("div", { class: "placeholder" },
+    Array.from({ length: p.lines }, (_, j) => h("i", { style: `width:${[92, 74, 84, 60, 70][j % 5]}%` })));
 
   root.append(
     h("div", { class: "page-head" }, h("h1", {}, "Parcours d'un message"),
       h("p", {}, "Le modèle rapide répond quand sa confiance calibrée dépasse le seuil τ. Sinon, le LLM choisit parmi ses cinq propositions, et une règle de confiance décide si sa réponse est acceptée ou transmise à un conseiller.")),
     h("div", { class: "journey" },
-      h("div", { class: "card" },
+      h("div", { class: "card controls" }, h("div", { class: "inner" },
         h("h3", {}, "Message client"), text,
         h("div", { class: "row", style: "margin-top:var(--space-3)" }, go, h("label", { class: "switch" }, useLLM, "Utiliser le LLM")),
         status,
-        h("h3", { style: "margin-top:var(--space-5)" }, "Exemples (jeu de test)"),
-        h("div", { class: "chips" }, picks.map(chip)),
-        more.length ? h("details", {}, h("summary", { class: "muted", style: "font:var(--text-small);cursor:pointer" }, `${more.length} autres exemples`), h("div", { class: "chips" }, more.map(chip))) : null,
-        h("h3", { style: "margin-top:var(--space-5)" }, "Règle de confiance"), seg, ruleHelp,
-        h("h3", { style: "margin-top:var(--space-5)" }, "Vitesse de l'animation"), speedSeg),
-      h("div", {}, h("div", { class: "card stage" }, svg, steps, caption), card)));
+        h("h3", { style: "margin-top:var(--space-4)" }, "Exemples (jeu de test)"),
+        h("div", { class: "chips examples" }, picks.map(chip), more.map(chip)))),
+      h("div", { class: "card stage" }, svg, caption,
+        h("div", { class: "toolbar" },
+          h("div", {}, h("span", { class: "caption" }, "Règle de confiance"), h("div", { class: "row" }, seg, ruleHelp)),
+          h("div", {}, h("span", { class: "caption" }, "Vitesse"), speedSeg))),
+      h("div", { class: "jpanels" }, panels.map((p) => p.el))));
 
   go.addEventListener("click", () => {
     const msg = text.value.trim();
@@ -202,9 +225,11 @@ export function renderJourney(root, state) {
     } else if (isExample) {
       source = Promise.resolve(normalise({ ...selected.trace, text: selected.text, gold: selected.gold }, meta));
     } else {
-      caption.textContent = "Démo hors ligne : choisissez un des exemples.";
+      say("", "Démo hors ligne : choisissez un des exemples.");
       return;
     }
+    const box = document.querySelector(".jpanels").getBoundingClientRect();
+    if (box.bottom > innerHeight) svg.closest(".stage").scrollIntoView({ behavior: "smooth", block: "start" });
     play(source);
   });
 
@@ -214,10 +239,10 @@ export function renderJourney(root, state) {
     svg.querySelectorAll(".edge").forEach((e) => { e.classList.remove("lit"); e.style.stroke = ""; });
     svg.querySelectorAll(".node").forEach((n) => n.classList.remove("dim", "pulse", "working"));
     const dot = svg.querySelector("#dot"); dot.setAttribute("cx", 63); dot.setAttribute("cy", 200); dot.setAttribute("opacity", 0);
-    steps.querySelectorAll("span").forEach((sp) => sp.classList.remove("active", "done", "skip"));
-    card.classList.remove("show"); card.replaceChildren();
+    panels.forEach((p, i) => { setPanel(i, "wait"); p.body.replaceChildren(placeholder(p)); });
     document.querySelectorAll(".mini-pipeline .dot").forEach((d) => d.classList.remove("on"));
   }
+  resetStage();
 
   async function play(source, instant = false) {
     resetStage();
@@ -234,24 +259,22 @@ export function renderJourney(root, state) {
     const blue = css("--route-s1"), amber = css("--route-llm"), red = css("--route-human");
     const wait = (t) => (instant ? Promise.resolve() : sleep(t * k));
     const move = (id, c, d = 1200) => travel(svg, id, c, instant ? 0 : d * k);
-    const step = (i) => {
-      steps.querySelectorAll(".active").forEach((x) => { x.classList.remove("active"); x.classList.add("done"); });
-      steps.children[i].classList.add("active");
-    };
     const nextFrame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
     const reveal = (el) => { el.classList.add("reveal"); nextFrame(() => el.classList.add("in")); return el; };
+    const fill = (i, ...kids) => panels[i].body.replaceChildren(...kids.filter((x) => x != null));
+    const add = (i, ...kids) => append(panels[i].body, ...kids);
     svg.querySelector("#dot").setAttribute("opacity", 1);
 
     // 1. the message travels to S1, which reads it (a live request runs meanwhile)
-    step(0);
-    caption.innerHTML = "Le message part vers le modèle rapide…";
+    setPanel(0, "active");
+    say("1", "Le message part vers le modèle rapide…");
     await move("e0", blue, 1300); if (!alive()) return;
     working(svg, "n-s1");
     document.querySelector(".mini-pipeline .dot.s1")?.classList.add("on");
-    caption.innerHTML = '<span class="thinking">Le modèle rapide (DistilBERT) analyse le message</span>';
+    say("1", '<span class="thinking">Le modèle rapide (DistilBERT) analyse le message</span>');
     let tr;
     try { [tr] = await Promise.all([source, wait(1500)]); }
-    catch (e) { working(svg, "n-s1", false); caption.innerHTML = `<b>Erreur :</b> ${e.message}`; return; }
+    catch (e) { working(svg, "n-s1", false); say("!", `<b>Erreur :</b> ${e.message}`); return; }
     if (!alive()) return;
     pulse(svg, "n-s1");
 
@@ -260,73 +283,74 @@ export function renderJourney(root, state) {
       : tr.llm && rules ? (rules[rule].label ? { route: "llm", label: rules[rule].label } : { route: "human", label: null })
       : { route: "human", label: null };
 
-    const head = h("div", { class: "head" });
-    const meter = h("div", { class: "meter" });
-    const cands = h("div", { class: "cands" });
-    const llmPanel = h("div", { class: "llm-panel" });
-    card.append(head, meter, h("div", { class: "grid grid-2" }, h("div", {}, h("p", { class: "caption" }, "Propositions du modèle rapide"), cands), llmPanel));
-    card.classList.add("show");
-    caption.innerHTML = "Le modèle rapide classe ses 5 intentions les plus probables…";
+    say("1", "Le modèle rapide classe ses 5 intentions les plus probables…");
+    fill(0);
     for (const [i, l] of tr.s1.topk.entries()) {
       const row = h("div", { class: `cand${i === 0 ? " top" : ""}`, "data-label": l },
-        h("span", { class: "mono" }, l), h("div", { class: "bar" }, h("i")), h("span", { class: "v" }, pct(tr.s1.probs[i])));
-      cands.append(row);
-      nextFrame(() => { row.classList.add("in"); row.querySelector("i").style.width = `${Math.max(1, tr.s1.probs[i] * 100)}%`; });
+        h("span", { class: "mono", title: l }, l), h("div", { class: "bar" }, h("i")), h("span", { class: "v" }, pct(tr.s1.probs[i])));
+      add(0, reveal(row));
+      nextFrame(() => (row.querySelector("i").style.width = `${Math.max(1, tr.s1.probs[i] * 100)}%`));
       await wait(300); if (!alive()) return;
     }
-    caption.innerHTML = `Proposition principale : <b class="mono">${tr.s1.label}</b> (${readable(tr.s1.label)}).`;
+    say("1", `Proposition principale : <b class="mono">${tr.s1.label}</b> (${readable(tr.s1.label)}).`);
     await wait(1500); if (!alive()) return;
+    setPanel(0, "done");
 
     // 2. the threshold gate
-    step(1);
-    caption.innerHTML = "Est-il assez sûr de lui ? Sa confiance calibrée est comparée au seuil τ…";
+    setPanel(1, "active");
+    say("2", "Est-il assez sûr de lui ? Sa confiance calibrée est comparée au seuil τ…");
     await move("e1", blue, 1000); if (!alive()) return;
     working(svg, "n-g1");
     const accept = !tr.escalated;
-    meter.append(h("div", { class: "track" }, h("div", { class: "fill", style: `background:${accept ? blue : amber}` }),
-      h("div", { class: "tick", style: `left:${tr.tau * 100}%` }, h("span", {}, `τ = ${pct(tr.tau)}`))),
-      h("div", { class: "legend" }, h("span", {}, "Confiance calibrée du modèle rapide"), h("b", {}, pct(tr.s1.conf))));
-    reveal(meter);
-    nextFrame(() => (meter.querySelector(".fill").style.width = `${tr.s1.conf * 100}%`));
+    const gauge = h("div", { class: "gauge" },
+      h("div", { class: "track" }, h("div", { class: "fill", style: `background:${accept ? blue : amber}` }), h("div", { class: "tick", style: `left:${tr.tau * 100}%` })),
+      h("div", { class: "nums" }, h("div", {}, "Confiance calibrée", h("b", {}, pct(tr.s1.conf))), h("div", { style: "text-align:right" }, "Seuil τ", h("b", {}, pct(tr.tau)))));
+    fill(1, reveal(gauge));
+    nextFrame(() => (gauge.querySelector(".fill").style.width = `${tr.s1.conf * 100}%`));
     await wait(1500); if (!alive()) return;
     pulse(svg, "n-g1");
-    caption.innerHTML = accept
+    add(1, reveal(h("div", { class: `verdict ${accept ? "s1" : "llm"}` }, accept
+      ? "Confiance ≥ τ : le modèle rapide décide seul."
+      : "Confiance < τ : trop incertain, le message part au LLM avec les 5 propositions.")));
+    say("2", accept
       ? `Confiance <b>${pct(tr.s1.conf)}</b> ≥ τ = ${pct(tr.tau)} : le modèle rapide décide seul.`
-      : `Confiance <b>${pct(tr.s1.conf)}</b> &lt; τ = ${pct(tr.tau)} : trop incertain, le message est transmis au LLM avec les 5 propositions.`;
+      : `Confiance <b>${pct(tr.s1.conf)}</b> &lt; τ = ${pct(tr.tau)} : le message est transmis au LLM.`);
     await wait(1800); if (!alive()) return;
+    setPanel(1, "done");
 
     if (accept) {
       ["n-llm", "n-g2", "n-hum"].forEach((id) => svg.querySelector(`#${id}`).classList.add("dim"));
-      steps.children[2].classList.add("skip"); steps.children[3].classList.add("skip");
-      step(4);
+      setPanel(2, "skip");
+      fill(2, reveal(h("p", { class: "note-muted" }, "Non sollicité : coût nul, réponse en ~75 ms.")));
+      setPanel(3, "active");
+      say("4", "Décision immédiate du modèle rapide.");
       await move("e2", blue, 1700); if (!alive()) return;
       pulse(svg, "n-ok");
-      llmPanel.append(reveal(h("div", {}, h("p", { class: "caption" }, "LLM"), h("p", { class: "muted" }, "Non sollicité : coût nul, réponse en ~75 ms."))));
-      finish(final, tr, head);
+      fill(3);
+      finish(final, tr);
       return;
     }
 
     // 3. the LLM picks among the candidates
-    step(2);
-    caption.innerHTML = "Le message et les 5 propositions partent vers le LLM…";
+    setPanel(2, "active");
+    say("3", "Le message et les 5 propositions partent vers le LLM…");
     await move("e3", amber, 1300); if (!alive()) return;
     working(svg, "n-llm");
     document.querySelector(".mini-pipeline .dot.llm")?.classList.add("on");
-    llmPanel.append(reveal(h("p", { class: "caption" }, "LLM — choix parmi les propositions (ordre mélangé)")));
     if (!tr.llm || tr.llm.error) {
       working(svg, "n-llm", false);
-      llmPanel.append(h("p", { class: "muted" }, tr.llm && tr.llm.error ? `LLM indisponible : ${tr.llm.error}` : "LLM désactivé."));
-      caption.innerHTML = "Pas de réponse du LLM : le message va à un conseiller.";
-      step(4);
+      fill(2, h("p", { class: "note-muted" }, tr.llm && tr.llm.error ? `LLM indisponible : ${tr.llm.error}` : "LLM désactivé."));
+      setPanel(2, "done"); setPanel(3, "active");
+      say("4", "Pas de réponse du LLM : le message va à un conseiller.");
       await move("e6", red, 1400); if (!alive()) return;
       pulse(svg, "n-hum");
-      finish({ route: "human", label: null }, tr, head);
+      fill(3);
+      finish({ route: "human", label: null }, tr);
       return;
     }
-    const chips = h("div", { class: "chips" }, (tr.llm.candidates || tr.s1.topk).map((c) =>
-      h("span", { class: "badge sm", style: "background:var(--bg-subtle);color:var(--text-secondary)", "data-c": c }, c)));
-    llmPanel.append(reveal(chips));
-    caption.innerHTML = '<span class="thinking">Le LLM lit le message et pèse chaque intention candidate</span>';
+    const chips = h("div", { class: "cchips" }, (tr.llm.candidates || tr.s1.topk).map((c) => h("span", { "data-c": c, title: c }, c)));
+    fill(2, h("p", { class: "caption", style: "margin-bottom:var(--space-2)" }, "Candidats (ordre mélangé)"), reveal(chips));
+    say("3", '<span class="thinking">Le LLM lit le message et pèse chaque intention candidate</span>');
     for (const c of chips.querySelectorAll("[data-c]")) {
       c.classList.add("scan"); await wait(450); c.classList.remove("scan");
       if (!alive()) return;
@@ -334,42 +358,38 @@ export function renderJourney(root, state) {
     await wait(500); if (!alive()) return;
     pulse(svg, "n-llm");
     const choice = tr.llm.label;
-    chips.querySelectorAll("[data-c]").forEach((c) => {
-      if (c.dataset.c === choice) c.className = "badge sm llm"; else c.style.opacity = ".4";
-    });
-    const row = cands.querySelector(`[data-label="${choice}"]`);
-    if (row) { row.classList.add("llm-choice"); row.querySelector(".mono").append(h("span", { class: "note" }, "  · choix du LLM")); }
-    append(llmPanel,
-      reveal(h("p", {}, choice ? h("b", { class: "mono" }, choice) : h("b", {}, "aucune des propositions"))),
-      tr.llm.rationale ? reveal(h("p", { class: "rationale" }, `« ${tr.llm.rationale} »`)) : null,
-      tr.llm.latency_ms ? reveal(h("p", { class: "muted", style: "font:var(--text-small)" }, `${ms(tr.llm.latency_ms)}${tr.llm.cached ? " · réponse en cache" : ""}`)) : null);
-    caption.innerHTML = choice
+    chips.querySelectorAll("[data-c]").forEach((c) => c.classList.add(c.dataset.c === choice ? "pick" : "out"));
+    const row = panels[0].body.querySelector(`[data-label="${choice}"]`);
+    if (row) row.querySelector(".mono").append(h("span", { class: "tag" }, "LLM"));
+    add(2,
+      reveal(h("div", { class: "choice" }, choice ? readable(choice) : "Aucune des propositions")),
+      tr.llm.rationale ? reveal(h("p", { class: "rationale", title: tr.llm.rationale }, `« ${tr.llm.rationale} »`)) : null,
+      tr.llm.latency_ms ? reveal(h("p", { class: "note-muted", style: "margin-top:var(--space-1)" }, `${ms(tr.llm.latency_ms)}${tr.llm.cached ? " · réponse en cache" : ""}`)) : null);
+    say("3", choice
       ? `Le LLM choisit <b class="mono">${choice}</b>${choice === tr.s1.label ? " — comme le modèle rapide." : " — différent du modèle rapide."}`
-      : "Le LLM ne retient aucune proposition.";
+      : "Le LLM ne retient aucune proposition.");
     await wait(2000); if (!alive()) return;
+    setPanel(2, "done");
 
-    // 4. the trust rule
-    step(3);
-    caption.innerHTML = "Peut-on croire le LLM ? La règle de confiance tranche…";
+    // 4. the trust rule, then the decision
+    setPanel(3, "active");
+    say("4", "Peut-on croire le LLM ? La règle de confiance tranche…");
     await move("e4", amber, 1000); if (!alive()) return;
     working(svg, "n-g2");
-    const rulesBox = h("div", { class: "rules" });
-    llmPanel.append(rulesBox);
+    const box = h("div", { class: "rules3" });
+    fill(3, box);
     for (const [key, v] of Object.entries(RULES)) {
-      rulesBox.append(reveal(h("div", { class: `rule${key === rule ? " active" : ""}` }, h("b", {}, v.fr),
-        rules[key].label ? h("span", { class: "mono" }, rules[key].label) : h("span", {}, "→ conseiller"))));
+      box.append(reveal(h("div", { class: key === rule ? "on" : "" }, h("b", {}, v.fr),
+        h("span", { title: rules[key].label || "" }, rules[key].label ? readable(rules[key].label) : "→ conseiller"))));
       await wait(450); if (!alive()) return;
     }
     await wait(700); if (!alive()) return;
     pulse(svg, "n-g2");
     const keptS1 = rule === "fusion" && final.label && final.label === tr.s1.label && tr.llm.label && tr.llm.label !== tr.s1.label;
-    caption.innerHTML = `Règle « ${RULES[rule].fr} » : ${final.route !== "llm" ? "réponse rejetée, transmis à un conseiller."
+    say("4", `Règle « ${RULES[rule].fr} » : ${final.route !== "llm" ? "réponse rejetée, transmis à un conseiller."
       : keptS1 ? `le modèle rapide, nettement plus sûr de sa réponse, la garde (<b class="mono">${final.label}</b>).`
-      : `réponse du LLM acceptée (<b class="mono">${final.label}</b>).`}`;
-    await wait(1800); if (!alive()) return;
-
-    // 5. the decision
-    step(4);
+      : `réponse du LLM acceptée (<b class="mono">${final.label}</b>).`}`);
+    await wait(1500); if (!alive()) return;
     if (final.route === "llm") {
       svg.querySelector("#n-hum").classList.add("dim");
       await move("e5", amber, 1400); if (!alive()) return;
@@ -380,19 +400,24 @@ export function renderJourney(root, state) {
       pulse(svg, "n-hum");
       document.querySelector(".mini-pipeline .dot.human")?.classList.add("on");
     }
-    finish(final, tr, head);
+    finish(final, tr);
   }
 
-  function finish(final, tr, head) {
+  function finish(final, tr) {
     current = tr;
-    steps.querySelectorAll(".active").forEach((x) => { x.classList.remove("active"); x.classList.add("done"); });
+    setPanel(3, "done");
     const intent = final.label
       ? h("div", {}, h("div", { class: "intent" }, readable(final.label)), h("div", { class: "raw" }, final.label))
-      : h("div", {}, h("div", { class: "intent" }, "Transmis à un conseiller"), h("div", { class: "raw" }, "le LLM n'était pas assez sûr"));
-    const goldNote = tr.gold ? h("p", { class: "muted", style: "font:var(--text-small)" },
-      "Intention réelle (jeu de test) : ", h("span", { class: "mono" }, tr.gold), final.label ? (final.label === tr.gold ? " ✓" : " ✗") : "") : null;
-    const box = h("div", { class: "reveal" }, intent, goldNote);
-    head.append(box, routeBadge(final.route));
-    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
+      : h("div", {}, h("div", { class: "intent" }, "Transmis à un conseiller"), h("div", { class: "raw" }, "aucune réponse automatique fiable"));
+    const res = h("div", { class: "final reveal" }, routeBadge(final.route, "sm"), intent);
+    const ok = final.label ? final.label === tr.gold : null;
+    const gold = tr.gold ? h("p", { class: "gold reveal", title: tr.gold },
+      ok == null ? null : h("span", { class: `verdict-pill ${ok ? "ok" : "ko"}` }, ok ? "✓ juste" : "✗ faux"),
+      "Réel : ", h("span", { class: "mono" }, tr.gold)) : null;
+    append(panels[3].body, res, gold);
+    requestAnimationFrame(() => requestAnimationFrame(() => { res.classList.add("in"); gold?.classList.add("in"); }));
+    say("✓", final.route === "human"
+      ? "Terminé : le message attend un conseiller humain."
+      : `Terminé : <b>${readable(final.label)}</b>${final.route === "s1" ? " — décidé par le modèle rapide." : " — décidé après consultation du LLM."}`);
   }
 }
