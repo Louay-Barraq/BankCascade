@@ -660,7 +660,7 @@ const resAxisNote = text("Précision sur le test officiel, message transmis à u
 const R_ = STATIC ? STATIC.rows : {};
 slides.push({
   layout: "BC_CONTENT", title: "Le modèle rapide seul est déjà fort",
-  notes: STATIC ? `[A · 0:15] Sur le test officiel, le modèle rapide seul atteint ${pct(R_["A'"].accuracy_deferred_wrong)}. Le LLM seul fait moins bien : ${pct(R_["B'"].accuracy_deferred_wrong)} avec les 5 propositions, et ${R_.B ? pct(R_.B.accuracy_deferred_wrong) : "moins encore"} avec les 77 intentions — tout en étant bien plus lent.` : "[A · 0:15] Résultats à compléter (run-static).",
+  notes: STATIC ? `[A · 0:15] Sur le test officiel, le modèle rapide seul atteint ${pct(R_["A'"].accuracy_deferred_wrong)}. Le LLM seul, mesuré sur un sous-échantillon de 770 messages, fait moins bien : ${pct(R_["B'"].accuracy_deferred_wrong)} avec les 5 propositions, ${R_.B ? pct(R_.B.accuracy_deferred_wrong) : "moins encore"} avec les 77 intentions — et il est 40 fois plus lent.` : "[A · 0:15] Résultats à compléter (run-static).",
   els: [...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1"]), ...resultBars(["A'", "B'", "B"]), resAxisNote],
 });
 slides.push({
