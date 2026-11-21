@@ -1,5 +1,9 @@
 // "Parcours d'un message": an animated walk of one message through the cascade.
-import { h, s, pct, ms, css, routeBadge, sleep } from "./util.js";
+import { h, s, pct, ms, css, routeBadge } from "./util.js";
+
+// The journey is started on purpose (button click), so it animates even when the OS asks for reduced
+// motion (Windows "show animations" off); the speed selector gives control instead.
+const sleep = (t) => new Promise((r) => setTimeout(r, t));
 
 const RULES = {
   self_confidence: { fr: "Auto-confiance", help: "Le LLM est cru sauf s'il se dit peu sûr." },
@@ -61,14 +65,16 @@ function pipelineSVG() {
     s("text", { x: 790, y: 80, class: "edge-label", "text-anchor": "middle" }, "acceptée"),
   );
   const node = (id, x, y, color, label, sub, glyph) => s("g", { id, class: "node" },
+    s("circle", { cx: x, cy: y, r: 44, class: "ring", stroke: color }),
     s("circle", { cx: x, cy: y, r: 34, fill: color }),
     s("text", { x, y: y + 7, "text-anchor": "middle", style: "font:700 20px var(--font-sans);fill:#fff" }, glyph),
-    s("text", { x, y: y - 48, "text-anchor": "middle", class: "node-label" }, label),
-    s("text", { x, y: y + 56, "text-anchor": "middle", class: "node-sub" }, sub));
+    s("text", { x, y: y - 50, "text-anchor": "middle", class: "node-label" }, label),
+    s("text", { x, y: y + 60, "text-anchor": "middle", class: "node-sub" }, sub));
   const diamond = (id, x, y, label) => s("g", { id, class: "node" },
+    s("circle", { cx: x, cy: y, r: 36, class: "ring", stroke: css("--text-primary") }),
     s("rect", { x: x - 20, y: y - 20, width: 40, height: 40, rx: 6, transform: `rotate(45 ${x} ${y})`, fill: "#fff", stroke: css("--text-primary"), "stroke-width": 2 }),
     s("text", { x, y: y + 5, "text-anchor": "middle", style: "font:700 14px var(--font-sans);fill:var(--text-primary)" }, "?"),
-    s("text", { x, y: y + 48, "text-anchor": "middle", class: "node-sub" }, label));
+    s("text", { x, y: y + 52, "text-anchor": "middle", class: "node-sub" }, label));
   const term = (id, y, color, label) => s("g", { id, class: "node" },
     s("rect", { x: 842, y: y - 26, width: 140, height: 52, rx: 12, fill: color }),
     s("text", { x: 912, y: y + 5, "text-anchor": "middle", style: "font:600 15px var(--font-sans);fill:#fff" }, label));
@@ -87,16 +93,15 @@ function pipelineSVG() {
   return svg;
 }
 
-async function travel(svg, edgeId, color, dur = 400) {
+async function travel(svg, edgeId, color, dur = 1200) {
   const path = svg.querySelector(`#${edgeId}`), dot = svg.querySelector("#dot");
   path.classList.add("lit");
   path.style.stroke = color;
   const L = path.getTotalLength();
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   await new Promise((resolve) => {
     const t0 = performance.now();
     const step = (t) => {
-      const k = reduce ? 1 : Math.min(1, (t - t0) / dur);
+      const k = dur <= 0 ? 1 : Math.max(0, Math.min(1, (t - t0) / dur));
       const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
       const p = path.getPointAtLength(L * e);
       dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y);
@@ -105,33 +110,65 @@ async function travel(svg, edgeId, color, dur = 400) {
     requestAnimationFrame(step);
   });
 }
-const pulse = (svg, id) => { const n = svg.querySelector(`#${id}`); n.classList.remove("pulse"); void n.getBBox(); n.classList.add("pulse"); };
+const pulse = (svg, id) => { const n = svg.querySelector(`#${id}`); n.classList.remove("pulse", "working"); void n.getBBox(); n.classList.add("pulse"); };
+const working = (svg, id, on = true) => svg.querySelector(`#${id}`).classList.toggle("working", on);
+const STEPS = ["Lecture par S1", "Seuil τ", "LLM", "Règle de confiance", "Décision"];
+const SPEEDS = { slow: { fr: "Lente", k: 1.6 }, normal: { fr: "Normale", k: 1 }, fast: { fr: "Rapide", k: 0.45 } };
+
 
 // ---- page ----
 export function renderJourney(root, state) {
   const { meta } = state;
   if (!meta) { root.append(h("p", {}, "Données introuvables : lancez `python -m cascade.cli export-web-data`.")); return; }
   let rule = "fusion";
-  let current = null;
+  let speed = "normal";
+  let current = null; // last finished trace (a rule switch re-evaluates it instantly)
+  let selected = null; // pre-computed example picked from the chips
+  let playing = false;
 
-  const text = h("textarea", { placeholder: "Ex. : ma carte n'est toujours pas arrivée — en anglais : My card still hasn't arrived", disabled: !state.live });
+  const text = h("textarea", { placeholder: "Ex. : ma carte n'est toujours pas arrivée — en anglais : My card still hasn't arrived", readonly: !state.live });
   const useLLM = h("input", { type: "checkbox", checked: true, disabled: !state.live });
-  const go = h("button", { class: "btn primary", disabled: !state.live }, "Classer");
+  const go = h("button", { class: "btn primary", disabled: true }, "Classer");
   const status = h("p", { class: "muted", style: "font:var(--text-small);margin-top:var(--space-2)" },
     state.live ? `Mode direct : S1 + ${meta.s2_model} (réponses LLM mises en cache).`
-      : "Démo hors ligne : exemples pré-calculés du jeu de test. Pour vos propres messages : python -m cascade.cli serve.");
-  const seg = h("div", { class: "seg", role: "group", "aria-label": "Règle de confiance" },
-    Object.entries(RULES).map(([k, v]) => h("button", { class: k === rule ? "on" : "", "data-rule": k,
-      onclick: (e) => { rule = k; seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.rule === k)); ruleHelp.textContent = RULES[k].help; if (current) play(current, true); } }, v.fr)));
+      : "Démo hors ligne : choisissez un exemple pré-calculé du jeu de test. Pour vos propres messages : python -m cascade.cli serve.");
+  const segOf = (opts, cur, label, onPick) => {
+    const el = h("div", { class: "seg", role: "group", "aria-label": label },
+      Object.entries(opts).map(([k, v]) => h("button", { class: k === cur ? "on" : "", "data-k": k,
+        onclick: () => { el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === k)); onPick(k); } }, v.fr)));
+    return el;
+  };
   const ruleHelp = h("p", { class: "muted", style: "font:var(--text-small);margin-top:var(--space-2)" }, RULES[rule].help);
+  const seg = segOf(RULES, rule, "Règle de confiance", (k) => {
+    rule = k; ruleHelp.textContent = RULES[k].help;
+    if (current && !playing) play(Promise.resolve(current), true);
+  });
+  const speedSeg = segOf(SPEEDS, speed, "Vitesse de l'animation", (k) => { speed = k; });
 
+  const refreshGo = () => { go.disabled = playing || !text.value.trim() || (!state.live && !selected); };
+  const chipEls = [];
   const picks = ["s1", "rescue", "llm_wrong", "human"].map((k) => state.examples.find((e) => e.kind === k)).filter(Boolean);
   const more = state.examples.filter((e) => !picks.includes(e));
-  const chip = (ex) => h("button", { class: "chip", onclick: () => { text.value = ex.text; play({ ...normalise({ ...ex.trace, text: ex.text, gold: ex.gold }, meta) }); } },
-    h("span", { class: "tag" }, KIND_FR[ex.kind]), ex.text.length > 60 ? ex.text.slice(0, 58) + "…" : ex.text);
+  const chip = (ex) => {
+    const el = h("button", { class: "chip", onclick: () => {
+      if (playing) return;
+      selected = ex; text.value = ex.text; current = null;
+      chipEls.forEach((c) => c.classList.toggle("selected", c === el));
+      resetStage();
+      caption.innerHTML = "Message prêt. Cliquez sur <b>Classer</b> pour suivre son parcours.";
+      refreshGo();
+    } }, h("span", { class: "tag" }, KIND_FR[ex.kind]), ex.text.length > 60 ? ex.text.slice(0, 58) + "…" : ex.text);
+    chipEls.push(el);
+    return el;
+  };
+  text.addEventListener("input", () => {
+    if (selected && text.value !== selected.text) { selected = null; chipEls.forEach((c) => c.classList.remove("selected")); }
+    refreshGo();
+  });
 
   const svg = pipelineSVG();
-  const caption = h("div", { class: "stage-caption", "aria-live": "polite" }, "Choisissez un exemple ou écrivez un message, puis suivez son parcours.");
+  const steps = h("div", { class: "steps" }, STEPS.map((t) => h("span", {}, t)));
+  const caption = h("div", { class: "stage-caption", "aria-live": "polite" }, "Choisissez un exemple ou écrivez un message, puis cliquez sur Classer.");
   const card = h("div", { class: "card decision" });
 
   root.append(
@@ -145,132 +182,217 @@ export function renderJourney(root, state) {
         h("h3", { style: "margin-top:var(--space-5)" }, "Exemples (jeu de test)"),
         h("div", { class: "chips" }, picks.map(chip)),
         more.length ? h("details", {}, h("summary", { class: "muted", style: "font:var(--text-small);cursor:pointer" }, `${more.length} autres exemples`), h("div", { class: "chips" }, more.map(chip))) : null,
-        h("h3", { style: "margin-top:var(--space-5)" }, "Règle de confiance"), seg, ruleHelp),
-      h("div", {}, h("div", { class: "card stage" }, svg, caption), card)));
+        h("h3", { style: "margin-top:var(--space-5)" }, "Règle de confiance"), seg, ruleHelp,
+        h("h3", { style: "margin-top:var(--space-5)" }, "Vitesse de l'animation"), speedSeg),
+      h("div", {}, h("div", { class: "card stage" }, svg, steps, caption), card)));
 
-  go.addEventListener("click", async () => {
+  go.addEventListener("click", () => {
     const msg = text.value.trim();
-    if (!msg) return;
-    go.disabled = true; go.textContent = "Classement…";
-    try {
-      const r = await fetch("/api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: msg, use_llm: useLLM.checked }) });
-      const tr = await r.json();
-      if (!r.ok) throw new Error(tr.error || r.status);
-      play(tr);
-    } catch (e) {
-      caption.innerHTML = `<b>Erreur :</b> ${e.message}`;
-    } finally { go.disabled = false; go.textContent = "Classer"; }
+    if (!msg || playing) return;
+    const isExample = selected && msg === selected.text.trim();
+    let source;
+    if (state.live) {
+      source = fetch("/api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: msg, use_llm: useLLM.checked }) })
+        .then(async (r) => {
+          const tr = await r.json();
+          if (!r.ok) throw new Error(tr.error || r.status);
+          if (isExample) tr.gold = selected.gold;
+          return tr;
+        });
+    } else if (isExample) {
+      source = Promise.resolve(normalise({ ...selected.trace, text: selected.text, gold: selected.gold }, meta));
+    } else {
+      caption.textContent = "Démo hors ligne : choisissez un des exemples.";
+      return;
+    }
+    play(source);
   });
 
   let runId = 0;
-  async function play(tr, instant = false) {
-    current = tr;
-    const my = ++runId;
-    const alive = () => my === runId;
-    const blue = css("--route-s1"), amber = css("--route-llm"), red = css("--route-human"), teal = css("--accent");
-    const wait = (t) => (instant ? Promise.resolve() : sleep(t));
-    const go2 = (id, c) => (instant ? travel(svg, id, c, 0) : travel(svg, id, c));
-    // reset
+  function resetStage() {
+    runId++;
     svg.querySelectorAll(".edge").forEach((e) => { e.classList.remove("lit"); e.style.stroke = ""; });
-    svg.querySelectorAll(".node").forEach((n) => n.classList.remove("dim", "pulse"));
-    const dot = svg.querySelector("#dot"); dot.setAttribute("cx", 63); dot.setAttribute("cy", 200); dot.setAttribute("opacity", 1);
+    svg.querySelectorAll(".node").forEach((n) => n.classList.remove("dim", "pulse", "working"));
+    const dot = svg.querySelector("#dot"); dot.setAttribute("cx", 63); dot.setAttribute("cy", 200); dot.setAttribute("opacity", 0);
+    steps.querySelectorAll("span").forEach((sp) => sp.classList.remove("active", "done", "skip"));
     card.classList.remove("show"); card.replaceChildren();
     document.querySelectorAll(".mini-pipeline .dot").forEach((d) => d.classList.remove("on"));
+  }
+
+  async function play(source, instant = false) {
+    resetStage();
+    const my = runId;
+    const alive = () => my === runId;
+    playing = !instant; refreshGo();
+    if (!instant) go.textContent = "Classement…";
+    try { await run(source, instant, alive); }
+    finally { if (alive()) { playing = false; go.textContent = "Classer"; refreshGo(); } }
+  }
+
+  async function run(source, instant, alive) {
+    const k = SPEEDS[speed].k;
+    const blue = css("--route-s1"), amber = css("--route-llm"), red = css("--route-human");
+    const wait = (t) => (instant ? Promise.resolve() : sleep(t * k));
+    const move = (id, c, d = 1200) => travel(svg, id, c, instant ? 0 : d * k);
+    const step = (i) => {
+      steps.querySelectorAll(".active").forEach((x) => { x.classList.remove("active"); x.classList.add("done"); });
+      steps.children[i].classList.add("active");
+    };
+    const nextFrame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+    const reveal = (el) => { el.classList.add("reveal"); nextFrame(() => el.classList.add("in")); return el; };
+    svg.querySelector("#dot").setAttribute("opacity", 1);
+
+    // 1. the message travels to S1, which reads it (a live request runs meanwhile)
+    step(0);
+    caption.innerHTML = "Le message part vers le modèle rapide…";
+    await move("e0", blue, 1300); if (!alive()) return;
+    working(svg, "n-s1");
+    document.querySelector(".mini-pipeline .dot.s1")?.classList.add("on");
+    caption.innerHTML = '<span class="thinking">Le modèle rapide (DistilBERT) analyse le message</span>';
+    let tr;
+    try { [tr] = await Promise.all([source, wait(1500)]); }
+    catch (e) { working(svg, "n-s1", false); caption.innerHTML = `<b>Erreur :</b> ${e.message}`; return; }
+    if (!alive()) return;
+    pulse(svg, "n-s1");
+
     const rules = applyRules(tr, meta.fusion_weight);
     const final = !tr.escalated ? { route: "s1", label: tr.s1.label }
       : tr.llm && rules ? (rules[rule].label ? { route: "llm", label: rules[rule].label } : { route: "human", label: null })
       : { route: "human", label: null };
 
-    // build the card skeleton (revealed progressively)
     const head = h("div", { class: "head" });
     const meter = h("div", { class: "meter" });
     const cands = h("div", { class: "cands" });
     const llmPanel = h("div", { class: "llm-panel" });
     card.append(head, meter, h("div", { class: "grid grid-2" }, h("div", {}, h("p", { class: "caption" }, "Propositions du modèle rapide"), cands), llmPanel));
-
-    caption.innerHTML = "Le modèle rapide lit le message…";
-    await go2("e0", blue); if (!alive()) return;
-    pulse(svg, "n-s1");
-    document.querySelector(".mini-pipeline .dot.s1").classList.add("on");
     card.classList.add("show");
-    tr.s1.topk.forEach((l, i) => {
+    caption.innerHTML = "Le modèle rapide classe ses 5 intentions les plus probables…";
+    for (const [i, l] of tr.s1.topk.entries()) {
       const row = h("div", { class: `cand${i === 0 ? " top" : ""}`, "data-label": l },
         h("span", { class: "mono" }, l), h("div", { class: "bar" }, h("i")), h("span", { class: "v" }, pct(tr.s1.probs[i])));
       cands.append(row);
-      requestAnimationFrame(() => (row.querySelector("i").style.width = `${Math.max(1, tr.s1.probs[i] * 100)}%`));
-    });
+      nextFrame(() => { row.classList.add("in"); row.querySelector("i").style.width = `${Math.max(1, tr.s1.probs[i] * 100)}%`; });
+      await wait(300); if (!alive()) return;
+    }
     caption.innerHTML = `Proposition principale : <b class="mono">${tr.s1.label}</b> (${readable(tr.s1.label)}).`;
-    await wait(700); if (!alive()) return;
+    await wait(1500); if (!alive()) return;
 
-    await go2("e1", blue); if (!alive()) return;
-    pulse(svg, "n-g1");
+    // 2. the threshold gate
+    step(1);
+    caption.innerHTML = "Est-il assez sûr de lui ? Sa confiance calibrée est comparée au seuil τ…";
+    await move("e1", blue, 1000); if (!alive()) return;
+    working(svg, "n-g1");
     const accept = !tr.escalated;
-    const fillColor = accept ? blue : amber;
-    meter.append(h("div", { class: "track" }, h("div", { class: "fill", style: `background:${fillColor}` }),
+    meter.append(h("div", { class: "track" }, h("div", { class: "fill", style: `background:${accept ? blue : amber}` }),
       h("div", { class: "tick", style: `left:${tr.tau * 100}%` }, h("span", {}, `τ = ${pct(tr.tau)}`))),
       h("div", { class: "legend" }, h("span", {}, "Confiance calibrée du modèle rapide"), h("b", {}, pct(tr.s1.conf))));
-    requestAnimationFrame(() => (meter.querySelector(".fill").style.width = `${tr.s1.conf * 100}%`));
+    reveal(meter);
+    nextFrame(() => (meter.querySelector(".fill").style.width = `${tr.s1.conf * 100}%`));
+    await wait(1500); if (!alive()) return;
+    pulse(svg, "n-g1");
     caption.innerHTML = accept
       ? `Confiance <b>${pct(tr.s1.conf)}</b> ≥ τ = ${pct(tr.tau)} : le modèle rapide décide seul.`
-      : `Confiance <b>${pct(tr.s1.conf)}</b> &lt; τ = ${pct(tr.tau)} : le message est transmis au LLM avec les 5 propositions.`;
-    await wait(900); if (!alive()) return;
+      : `Confiance <b>${pct(tr.s1.conf)}</b> &lt; τ = ${pct(tr.tau)} : trop incertain, le message est transmis au LLM avec les 5 propositions.`;
+    await wait(1800); if (!alive()) return;
 
     if (accept) {
-      svg.querySelector("#n-llm").classList.add("dim"); svg.querySelector("#n-g2").classList.add("dim"); svg.querySelector("#n-hum").classList.add("dim");
-      await go2("e2", blue); if (!alive()) return;
+      ["n-llm", "n-g2", "n-hum"].forEach((id) => svg.querySelector(`#${id}`).classList.add("dim"));
+      steps.children[2].classList.add("skip"); steps.children[3].classList.add("skip");
+      step(4);
+      await move("e2", blue, 1700); if (!alive()) return;
       pulse(svg, "n-ok");
-      llmPanel.append(h("p", { class: "caption" }, "LLM"), h("p", { class: "muted" }, "Non sollicité : coût nul, réponse en ~75 ms."));
-      finish(final);
+      llmPanel.append(reveal(h("div", {}, h("p", { class: "caption" }, "LLM"), h("p", { class: "muted" }, "Non sollicité : coût nul, réponse en ~75 ms."))));
+      finish(final, tr, head);
       return;
     }
 
-    await go2("e3", amber); if (!alive()) return;
-    pulse(svg, "n-llm");
-    document.querySelector(".mini-pipeline .dot.llm").classList.add("on");
-    llmPanel.append(h("p", { class: "caption" }, "LLM — choix parmi les propositions (ordre mélangé)"));
+    // 3. the LLM picks among the candidates
+    step(2);
+    caption.innerHTML = "Le message et les 5 propositions partent vers le LLM…";
+    await move("e3", amber, 1300); if (!alive()) return;
+    working(svg, "n-llm");
+    document.querySelector(".mini-pipeline .dot.llm")?.classList.add("on");
+    llmPanel.append(reveal(h("p", { class: "caption" }, "LLM — choix parmi les propositions (ordre mélangé)")));
     if (!tr.llm || tr.llm.error) {
+      working(svg, "n-llm", false);
       llmPanel.append(h("p", { class: "muted" }, tr.llm && tr.llm.error ? `LLM indisponible : ${tr.llm.error}` : "LLM désactivé."));
-      await go2("e6", red); finish({ route: "human", label: null }); return;
+      caption.innerHTML = "Pas de réponse du LLM : le message va à un conseiller.";
+      step(4);
+      await move("e6", red, 1400); if (!alive()) return;
+      pulse(svg, "n-hum");
+      finish({ route: "human", label: null }, tr, head);
+      return;
     }
-    const chips = h("div", { class: "chips" }, (tr.llm.candidates || tr.s1.topk).map((c) => h("span", { class: "badge sm", style: "background:var(--bg-subtle);color:var(--text-secondary)", "data-c": c }, c)));
-    llmPanel.append(chips);
-    caption.innerHTML = "Le LLM lit le message et les 5 intentions candidates…";
-    await wait(800); if (!alive()) return;
+    const chips = h("div", { class: "chips" }, (tr.llm.candidates || tr.s1.topk).map((c) =>
+      h("span", { class: "badge sm", style: "background:var(--bg-subtle);color:var(--text-secondary)", "data-c": c }, c)));
+    llmPanel.append(reveal(chips));
+    caption.innerHTML = '<span class="thinking">Le LLM lit le message et pèse chaque intention candidate</span>';
+    for (const c of chips.querySelectorAll("[data-c]")) {
+      c.classList.add("scan"); await wait(450); c.classList.remove("scan");
+      if (!alive()) return;
+    }
+    await wait(500); if (!alive()) return;
+    pulse(svg, "n-llm");
     const choice = tr.llm.label;
     chips.querySelectorAll("[data-c]").forEach((c) => {
-      if (c.dataset.c === choice) { c.className = "badge sm llm"; } else c.style.opacity = ".45";
+      if (c.dataset.c === choice) c.className = "badge sm llm"; else c.style.opacity = ".4";
     });
     const row = cands.querySelector(`[data-label="${choice}"]`);
     if (row) { row.classList.add("llm-choice"); row.querySelector(".mono").append(h("span", { class: "note" }, "  · choix du LLM")); }
     append(llmPanel,
-      h("p", {}, choice ? h("b", { class: "mono" }, choice) : h("b", {}, "aucune des propositions")),
-      tr.llm.rationale ? h("p", { class: "rationale" }, `« ${tr.llm.rationale} »`) : null,
-      tr.llm.latency_ms ? h("p", { class: "muted", style: "font:var(--text-small)" }, `${ms(tr.llm.latency_ms)}${tr.llm.cached ? " · réponse en cache" : ""}`) : null);
-    caption.innerHTML = choice ? `Le LLM choisit <b class="mono">${choice}</b>${choice === tr.s1.label ? " — comme le modèle rapide." : " — différent du modèle rapide."}` : "Le LLM ne retient aucune proposition.";
-    await wait(900); if (!alive()) return;
+      reveal(h("p", {}, choice ? h("b", { class: "mono" }, choice) : h("b", {}, "aucune des propositions"))),
+      tr.llm.rationale ? reveal(h("p", { class: "rationale" }, `« ${tr.llm.rationale} »`)) : null,
+      tr.llm.latency_ms ? reveal(h("p", { class: "muted", style: "font:var(--text-small)" }, `${ms(tr.llm.latency_ms)}${tr.llm.cached ? " · réponse en cache" : ""}`)) : null);
+    caption.innerHTML = choice
+      ? `Le LLM choisit <b class="mono">${choice}</b>${choice === tr.s1.label ? " — comme le modèle rapide." : " — différent du modèle rapide."}`
+      : "Le LLM ne retient aucune proposition.";
+    await wait(2000); if (!alive()) return;
 
-    await go2("e4", amber); if (!alive()) return;
+    // 4. the trust rule
+    step(3);
+    caption.innerHTML = "Peut-on croire le LLM ? La règle de confiance tranche…";
+    await move("e4", amber, 1000); if (!alive()) return;
+    working(svg, "n-g2");
+    const rulesBox = h("div", { class: "rules" });
+    llmPanel.append(rulesBox);
+    for (const [key, v] of Object.entries(RULES)) {
+      rulesBox.append(reveal(h("div", { class: `rule${key === rule ? " active" : ""}` }, h("b", {}, v.fr),
+        rules[key].label ? h("span", { class: "mono" }, rules[key].label) : h("span", {}, "→ conseiller"))));
+      await wait(450); if (!alive()) return;
+    }
+    await wait(700); if (!alive()) return;
     pulse(svg, "n-g2");
-    llmPanel.append(h("div", { class: "rules" }, Object.entries(RULES).map(([k, v]) =>
-      h("div", { class: `rule${k === rule ? " active" : ""}` }, h("b", {}, v.fr), rules[k].label ? h("span", { class: "mono" }, rules[k].label) : h("span", {}, "→ conseiller")))));
     const keptS1 = rule === "fusion" && final.label && final.label === tr.s1.label && tr.llm.label && tr.llm.label !== tr.s1.label;
     caption.innerHTML = `Règle « ${RULES[rule].fr} » : ${final.route !== "llm" ? "réponse rejetée, transmis à un conseiller."
       : keptS1 ? `le modèle rapide, nettement plus sûr de sa réponse, la garde (<b class="mono">${final.label}</b>).`
       : `réponse du LLM acceptée (<b class="mono">${final.label}</b>).`}`;
-    await wait(700); if (!alive()) return;
-    if (final.route === "llm") { svg.querySelector("#n-hum").classList.add("dim"); await go2("e5", amber); pulse(svg, "n-ok"); }
-    else { svg.querySelector("#n-ok").classList.add("dim"); await go2("e6", red); pulse(svg, "n-hum"); document.querySelector(".mini-pipeline .dot.human").classList.add("on"); }
-    if (!alive()) return;
-    finish(final);
+    await wait(1800); if (!alive()) return;
+
+    // 5. the decision
+    step(4);
+    if (final.route === "llm") {
+      svg.querySelector("#n-hum").classList.add("dim");
+      await move("e5", amber, 1400); if (!alive()) return;
+      pulse(svg, "n-ok");
+    } else {
+      svg.querySelector("#n-ok").classList.add("dim");
+      await move("e6", red, 1400); if (!alive()) return;
+      pulse(svg, "n-hum");
+      document.querySelector(".mini-pipeline .dot.human")?.classList.add("on");
+    }
+    finish(final, tr, head);
   }
 
-  function finish(final) {
-    const head = card.querySelector(".head");
+  function finish(final, tr, head) {
+    current = tr;
+    steps.querySelectorAll(".active").forEach((x) => { x.classList.remove("active"); x.classList.add("done"); });
     const intent = final.label
       ? h("div", {}, h("div", { class: "intent" }, readable(final.label)), h("div", { class: "raw" }, final.label))
       : h("div", {}, h("div", { class: "intent" }, "Transmis à un conseiller"), h("div", { class: "raw" }, "le LLM n'était pas assez sûr"));
-    const goldNote = current && current.gold ? h("p", { class: "muted", style: "font:var(--text-small)" },
-      `Intention réelle (jeu de test) : `, h("span", { class: "mono" }, current.gold), final.label ? (final.label === current.gold ? " ✓" : " ✗") : "") : null;
-    head.append(h("div", {}, intent, goldNote), routeBadge(final.route));
+    const goldNote = tr.gold ? h("p", { class: "muted", style: "font:var(--text-small)" },
+      "Intention réelle (jeu de test) : ", h("span", { class: "mono" }, tr.gold), final.label ? (final.label === tr.gold ? " ✓" : " ✗") : "") : null;
+    const box = h("div", { class: "reveal" }, intent, goldNote);
+    head.append(box, routeBadge(final.route));
+    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
   }
 }
