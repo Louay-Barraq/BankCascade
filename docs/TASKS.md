@@ -32,10 +32,13 @@ Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)**
 - [x] T2.3 (FR-R1..R3) `thresholds.py` sweep + pick_tau; `router.py`; `test_thresholds`.
 - [x] T2.4 (FR-L3, L6) `system2.py`: validation, retry, trust rule, latency/cost logging. — done; live via llm-probe; trust rule passes 95.5 % (weak filter, D-011)
 - [x] T2.5 (FR-H1, H2) Human queue in SQLite; deferral handling in metrics.
-- [~] T2.6 `pipeline/cascade.py`: `Cascade.process()` returning `Decision`s. — implemented + tested with a scripted LLM
-- [~] T2.7 (FR-E1) Baselines A, A', B, B', C, D, E in `baselines.py`; `run-static` command. **Start the LLM-only baseline (B) run on the evening of day 3** — it is the longest run. — implemented; not run yet
-- [~] T2.8 (FR-E2, E3) `metrics.py` (all metrics in EXPERIMENTS §4) + charts 1–4. — metrics + charts 1–4 implemented; not run on real results yet
+- [x] T2.6 `pipeline/cascade.py`: `Cascade.process()` returning `Decision`s. — implemented, tested, used by `run-static`
+- [~] T2.7 (FR-E1) Baselines A, A', B, B', C, D, E in `baselines.py`; `run-static` command. **Start the LLM-only baseline (B) run on the evening of day 3** — it is the longest run. — done: run `20261120-193220_default_run-static` (frozen setup D-017; B/B′ on a stratified 770 subsample; E′ = agreement trust rule). A′ 0.913 · E 0.910 (1.1 % deferred) · E′ 0.966 (10.1 % deferred) · C 0.893 · B′ 0.834 · B 0.670
+- [x] T2.8 (FR-E2, E3) `metrics.py` (all metrics in EXPERIMENTS §4) + charts 1–4. — charts 1–4 generated in the run-static folder
 - [x] T2.9 `predict` CLI command for single messages (needed by the demo). — done; ran live (S1 path and LLM path)
+
+- [x] T2.10 NO-GO follow-up (D-011 options): escalated-set probe with cascade estimate per trust rule, prompt v2 (hand-written descriptions, 4 examples), `llm.trust_rule: agreement` — D-014.
+- [x] T2.11 Model upgrades on Calibration only: RoBERTa/DeBERTa S1 (D-015, keep DistilBERT); QLoRA fine-tuned System 2 on Kaggle (3B: D-016, no gain); freeze (D-017). Candidate zero-shot LLMs (qwen3.5:9b, gemma4:e4b, llama3.1:8b) and the 7B fine-tune: probes running 21 Nov, rule ≥ 0.614 on the escalated set.
 
 ## Milestone 3 — Adaptive cascade (day 5, Mon 23 Nov; rounds run overnight)
 - [x] T3.1 (FR-A2) Buffer table + writes from the cascade.
@@ -48,11 +51,11 @@ Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)**
 - [ ] T3.8 (P2) Learned router / two-seed agreement — **(cut)**.
 
 ## Milestone 4 — Delivery (days 6–7, Tue 24 – Wed 25 Nov; presentation ≈ Thu 26 Nov)
-- [ ] T4.1 Final runs with frozen configs (**1 seed**, stated in the report); fill result tables.
+- [~] T4.1 Final runs with frozen configs (**1 seed**, stated in the report); fill result tables. — static done (T2.7); `run-rounds` next, after the candidate-model decision
 - [ ] T4.2 (FR-E4) Error analysis + chart 7; collect 5 good examples for slides (S1 easy, LLM rescue, LLM wrong, human deferral).
 - [x] T4.3 (FR-UI1) Streamlit predict page (day 6). — `app/streamlit_app.py`; LLM toggle auto-disables if Ollama/model is unavailable
 - [~] T4.4 (FR-UI2) Streamlit dashboard tab from `results/` — results tab implemented (tables + charts from `results/`); needs real runs
-- [ ] T4.5 README: setup, commands, results summary.
+- [~] T4.5 README: setup, commands, results summary. — static results + model decisions in; loop results pending
 - [~] T4.6 Report (see `REPORT_OUTLINE.md`) — `report/report.md`: sections 1 (Introduction) and 4 (Method) drafted; rest outlined — write sections 1–5 in parallel from day 3; results on day 6–7.
 - [ ] T4.7 Slides + rehearsal (time it) — day 7.
 
