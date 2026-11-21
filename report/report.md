@@ -298,7 +298,17 @@ _[TODO: rounds table; routing per round (chart 5); learning progression (chart 6
 
 # 7. Error analysis
 
-_[TODO: confused pairs (chart 7); an LLM rescue; an LLM mistake; a deferral.]_
+All examples are Test messages from the final run, analysed after the fact; nothing here fed back into the system.
+
+**Where the errors are.** S1 alone makes 268 errors on Test; the fusion cascade E″ makes 240. In both, errors concentrate on the same near-synonymous pairs: `verify_my_identity` ↔ `why_verify_identity` (10 S1 errors → 8 with fusion), `card_arrival` ↔ `card_delivery_estimate` (7 → 8), `balance_not_updated_after_bank_transfer` ↔ `transfer_not_received_by_recipient` and ↔ `transfer_timing` (7 each, unchanged), `exchange_via_app` ↔ `fiat_currency_support` (5 → 8). The cascade reduces the total, but it does not remove the hardest confusions: these pairs differ by a detail that the message often does not state.
+
+**An LLM rescue.** *"Do these virtual cards have any caps on using them?"* — S1 hesitates (calibrated confidence 0.57) and prefers `getting_virtual_card`; the LLM chooses `disposable_card_limits`, which is correct, and fusion accepts it because S1 also gave that intent a reasonable probability. Similarly *"Ordered awhile back, what is the ETA in the US?"* is sent by S1 to `country_support` (0.45, misled by "US") and rescued as `card_delivery_estimate`. Fusion produced 51 such rescues.
+
+**An LLM mistake.** *"I want to make a currency exchange to EU."* — S1 is right (`fiat_currency_support`, 0.55) but the LLM picks `exchange_via_app` and fusion follows it. *"The account transfer I was trying to do failed."* is labelled `beneficiary_not_allowed` in the dataset; S1 got it, the LLM answered `failed_transfer` — arguably the more natural reading. Several of the 23 messages that fusion breaks are of this kind, where the gold label itself is debatable, a known property of BANKING77.
+
+**A deferral.** With the pre-specified rule, all 46 deferrals of E come from `none_of_these`. For *"I think my identity has been stolen, can you check on unauthorized charges?"* (gold `compromised_card`), S1's candidates were led by `unable_to_verify_identity`; the LLM rejected all five — a sensible refusal that sends the message to a human. Under the agreement rule, the 236 deferred messages are an even mix: S1 was right on 87 of them and the LLM on 89, so deferral mostly removes genuinely contested cases rather than one model's mistakes.
+
+**What the explanation is worth.** The fine-tuned LLM's one-sentence rationale is, in practice, the hand-written description of the intent it chose (for example *"The customer asks HOW LONG card delivery takes…"*), because the training targets were built from those descriptions. Fine-tuning therefore improved accuracy and halved latency but turned the zero-shot model's free-text justifications into templates; the decision trace (route, S1 confidence, candidates, chosen label, trust rule) remains, but the rationale itself no longer adds information.
 
 # 8. Discussion and limitations
 
