@@ -36,3 +36,26 @@ def test_cascade_estimate_counts_deferred_as_not_correct() -> None:
     assert ag["accuracy_on_decided"] == pytest.approx(6 / 7)
     s1 = est["s1_only"]  # S1 right on items 0, 2, 3
     assert s1["coverage"] == 1.0 and s1["accuracy_on_decided"] == pytest.approx(0.8)
+
+
+def test_fusion_estimate_and_budget_threshold() -> None:
+    from cascade.llm.probe import fusion_estimate
+
+    df = pd.DataFrame(
+        {
+            "gold": [1, 2, 3, 4],
+            "s1_label": [1, 9, 3, 8],
+            "s1_prob": [0.5, 0.6, 0.4, 0.3],
+            "cand_label": [1.0, 2.0, 7.0, None],
+            "s1_prob_llm": [0.5, 0.3, 0.1, None],
+        }
+    )
+    # w = 0.5: item0 agree→1 ✓ (0.5+0.5); item1 0.3+0.5 > 0.6 → 2 ✓; item2 0.1+0.5 > 0.4 → 7 ✗;
+    # item3 no LLM label → S1's 8 ✗. 10 items in total, 6 outside the probe (5 right).
+    est = fusion_estimate(df, n_total=10, rest_correct=5, weight=0.5)
+    assert est["coverage"] == 1.0 and est["accuracy_on_decided"] == pytest.approx(0.7)
+    # budget 10 % of 10 items = 1 deferred: the lowest score (item3, 0.3) goes to the human
+    est5 = fusion_estimate(df, n_total=10, rest_correct=5, weight=0.5, budget=0.1)
+    assert est5["coverage"] == pytest.approx(0.9)
+    assert est5["accuracy_on_decided"] == pytest.approx(7 / 9)
+    assert est5["min_score"] == pytest.approx(0.6)  # next-lowest score = new threshold

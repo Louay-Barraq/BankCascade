@@ -100,3 +100,33 @@ def test_parallel_escalation_matches_sequential(tmp_path) -> None:
         ]
 
     assert run(1, "a") == run(4, "b")
+
+
+def test_fusion_rule_keeps_s1_label_when_llm_has_none_and_overrules_otherwise(tmp_path) -> None:
+    """D-018: item b → LLM's label_2 wins (0.9+0.5·prob gap); item c → none_of_these → S1 label."""
+    df, logits, _ = _setup(tmp_path)
+    s2 = System2(
+        LLMConfig(top_k=3, trust_rule="fusion", fusion_weight=0.5),
+        ScriptedClient(),
+        LABELS,
+        tmp_path / "cache",
+        seed=0,
+    )
+    decisions = Cascade(None, 1.0, Router(tau=0.9), s2, top_k=3).process(
+        df, logits=logits, progress=False
+    )
+    assert [d.route for d in decisions] == [Route.S1, Route.LLM, Route.LLM]
+    assert decisions[1].label == 2  # LLM overrules S1's top-1 (label 1)
+    assert decisions[2].label == 3 and decisions[2].defer_reason is None  # S1 keeps its label
+
+    s2_strict = System2(
+        LLMConfig(top_k=3, trust_rule="fusion", fusion_weight=0.5, fusion_min_score=0.9),
+        ScriptedClient(),
+        LABELS,
+        tmp_path / "cache",
+        seed=0,
+    )
+    strict = Cascade(None, 1.0, Router(tau=0.9), s2_strict, top_k=3).process(
+        df, logits=logits, progress=False
+    )
+    assert strict[2].route == Route.HUMAN and strict[2].defer_reason == "low_fusion_score"

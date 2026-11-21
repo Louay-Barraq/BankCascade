@@ -90,7 +90,9 @@ class LLMConfig(_Strict):
     few_shot_examples_per_label: int = Field(2, ge=0)
     n_samples: int = Field(1, ge=1)
     min_agreement: int = Field(2, ge=1)
-    trust_rule: Literal["self_confidence", "agreement"] = "self_confidence"
+    trust_rule: Literal["self_confidence", "agreement", "fusion"] = "self_confidence"
+    fusion_weight: float = Field(0.5, ge=0)  # D-018: bonus for the LLM's label in the fusion rule
+    fusion_min_score: float | None = None  # fusion: defer below this score (None = never)
     temperature: float = 0.0
     sc_temperature: float = 0.7
     max_tokens: int = 150

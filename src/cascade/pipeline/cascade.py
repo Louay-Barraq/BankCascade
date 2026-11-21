@@ -14,6 +14,7 @@ from tqdm import tqdm
 
 from cascade.llm.system2 import System2
 from cascade.models.base import Classifier
+from cascade.routing.fusion import fusion_decision
 from cascade.routing.router import Route, Router
 from cascade.uncertainty.features import compute_features
 from cascade.utils import Timer
@@ -155,6 +156,21 @@ class Cascade:
         d.llm_valid, d.llm_trusted, d.llm_none = r.valid, r.trusted, r.none_of_these
         d.llm_rationale, d.llm_candidates = r.rationale, r.candidates
         d.llm_latency_ms, d.est_cost_usd = r.latency_ms, r.est_cost_usd
+        cfg = self.s2.cfg
+        if cfg.trust_rule == "fusion":  # D-018: S1 probabilities arbitrate (see routing/fusion.py)
+            probs = dict(zip(d.s1_topk, d.s1_topk_probs, strict=False))
+            llm_p = probs.get(r.label) if r.label is not None else None
+            label, _ = fusion_decision(
+                d.s1_label,
+                d.s1_conf,
+                r.label if llm_p is not None else None,
+                llm_p,
+                cfg.fusion_weight,
+                cfg.fusion_min_score,
+            )
+            d.defer_reason = None if label is not None else "low_fusion_score"
+            d.route, d.label = (Route.LLM, label) if label is not None else (Route.HUMAN, None)
+            return
         d.defer_reason = defer_reason(r.valid, r.none_of_these, r.trusted)
         if d.defer_reason is None:
             d.route, d.label = Route.LLM, r.label

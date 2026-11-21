@@ -15,7 +15,9 @@ from tqdm import tqdm
 from cascade.config import Config
 from cascade.llm.client import make_client
 from cascade.llm.system2 import System2
-from cascade.pipeline.context import get_label_info, get_logits, get_splits
+from cascade.pipeline.calibrate import CALIBRATION_FILE, CalibrationResult
+from cascade.pipeline.context import get_label_info, get_logits, get_splits, s1_model_dir
+from cascade.routing.fusion import fusion_decision
 from cascade.uncertainty.features import compute_features
 from cascade.utils import create_run_dir, get_logger
 
@@ -110,12 +112,59 @@ def cascade_estimate(
     return out
 
 
+def fusion_estimate(
+    df: pd.DataFrame,
+    n_total: int,
+    rest_correct: int,
+    weight: float,
+    budget: float = 0.0,
+) -> dict[str, float]:
+    """Cascade-level metrics for the fusion rule (D-018) on the probed (= escalated) items.
+
+    Needs columns ``s1_prob`` (calibrated top-1 probability) and ``s1_prob_llm`` (calibrated
+    probability of the LLM's label, NaN when none). ``budget`` = share of ALL ``n_total`` items
+    allowed to go to humans: the lowest-scoring items are deferred and the score threshold
+    (``min_score``) that does this is returned, to be used as ``llm.fusion_min_score``.
+    """
+    labels, scores = [], []
+    for s1, p1, llm, pl in zip(
+        df["s1_label"], df["s1_prob"], df["cand_label"], df["s1_prob_llm"], strict=True
+    ):
+        ok = not (pd.isna(llm) or pd.isna(pl))
+        lab, sc = fusion_decision(
+            int(s1), float(p1), int(llm) if ok else None, float(pl) if ok else None, weight
+        )
+        labels.append(lab)
+        scores.append(sc)
+    labels_a, scores_a = np.asarray(labels), np.asarray(scores)
+    k = int(round(budget * n_total))
+    order = np.argsort(scores_a, kind="stable")
+    decided_mask = np.ones(len(df), dtype=bool)
+    decided_mask[order[:k]] = False
+    right = (labels_a == df["gold"].to_numpy()) & decided_mask
+    n_rest = n_total - len(df)
+    decided = n_rest + int(decided_mask.sum())
+    correct = rest_correct + int(right.sum())
+    return {
+        "coverage": decided / n_total,
+        "deferral_rate": 1 - decided / n_total,
+        "accuracy_on_decided": correct / decided,
+        "accuracy_escalated_decided": float(right.sum() / max(decided_mask.sum(), 1)),
+        "correct_over_all": correct / n_total,
+        "min_score": float(scores_a[order[k]]) if 0 < k < len(df) else float("nan"),
+    }
+
+
 def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full")) -> dict:
     """Run S1 + LLM on the ``n`` lowest-confidence Calibration items; write a run folder."""
     splits = get_splits(cfg)
     calib = splits.calib
     logits = get_logits(cfg, calib, "calib")
     feats = compute_features(logits, 1.0, cfg.llm.top_k)  # T doesn't change the ranking
+    cal_path = s1_model_dir(cfg)
+    has_cal = (cal_path / CALIBRATION_FILE).exists()
+    temperature = CalibrationResult.load(cal_path).temperature if has_cal else 1.0
+    probs_cal = compute_features(logits, temperature, cfg.llm.top_k).probs  # for fusion (D-018)
     idx = np.argsort(feats.max_prob, kind="stable")[:n]
     items = calib.iloc[idx].reset_index(drop=True)
 
@@ -136,6 +185,7 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
             "s1_label": int(feats.pred[i]),
             "s1_conf": float(feats.max_prob[i]),
             "gold_in_topk": int(item["label"]) in topk,
+            "s1_prob": float(probs_cal[i].max()),
         }
         for mode in modes:
             res = s2.classify(item["id"], item["text"], topk, mode=mode)
@@ -149,6 +199,10 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
                 f"{p}_latency_ms": res.latency_ms,
                 f"{p}_rationale": res.rationale,
             }
+            if mode == "candidates":
+                row["s1_prob_llm"] = (
+                    float(probs_cal[i, res.label]) if res.label is not None else float("nan")
+                )
         return row
 
     # Parallel requests (llm.concurrency); map() keeps the original item order.
@@ -177,6 +231,11 @@ def run_probe(cfg: Config, n: int, modes: tuple[str, ...] = ("candidates", "full
         rest_correct = int((feats.pred[rest] == calib["label"].to_numpy()[rest]).sum())
         metrics["calib_n"] = len(calib)
         metrics["cascade_estimate"] = cascade_estimate(df, len(calib), rest_correct)
+        w = cfg.llm.fusion_weight
+        metrics["cascade_estimate"]["fusion"] = fusion_estimate(df, len(calib), rest_correct, w)
+        metrics["cascade_estimate"]["fusion_5pct"] = fusion_estimate(
+            df, len(calib), rest_correct, w, budget=0.05
+        )
         metrics["go"] = bool(metrics["cand_accuracy"] > metrics["s1_accuracy"])
     (run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
