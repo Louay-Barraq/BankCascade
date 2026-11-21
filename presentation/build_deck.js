@@ -257,27 +257,58 @@ slides.push({
   ],
 });
 
-// 5 — État de l'art [B]
+// 5 — État de l'art [B]  — carousel (one approach centred, neighbours peeking at the edges),
+// then the five regroup into a row next to "Notre angle" (Morph patterns from the Analyse Numérique deck).
 const SOTA = [
-  ["Savoir s'abstenir", "Prédiction sélective", "Chow 1970 · Geifman & El-Yaniv 2017"],
-  ["Savoir déléguer", "Learning to defer", "Madras 2018 · Mozannar & Sontag 2020"],
-  ["Croire sa confiance", "Calibration (temperature scaling)", "Guo et al. 2017"],
-  ["Économiser le LLM", "Cascades et routage de LLM", "FrugalGPT 2023 · RouteLLM 2024"],
-  ["Apprendre des cas durs", "Apprentissage actif, LLM annotateurs", "Settles 2009 · Gilardi 2023"],
+  ["Savoir s'abstenir", "Prédiction sélective", "Chow 1970 · Geifman & El-Yaniv 2017", "Le seuil τ : le modèle rapide ne répond que s'il est assez sûr.", ["s1"]],
+  ["Savoir déléguer", "Learning to defer", "Madras 2018 · Mozannar & Sontag 2020", "La file de revue humaine quand ni S1 ni le LLM ne sont fiables.", ["hum"]],
+  ["Croire sa confiance", "Calibration (temperature scaling)", "Guo et al. 2017", "La température T rend la confiance de S1 comparable à τ.", ["s1"]],
+  ["Économiser le LLM", "Cascades et routage de LLM", "FrugalGPT 2023 · RouteLLM 2024", "Le LLM n'est appelé que pour ~25 % des messages.", ["llm"]],
+  ["Apprendre des cas durs", "Apprentissage actif, LLM annotateurs", "Settles 2009 · Gilardi 2023", "Les cas difficiles étiquetés par le LLM réentraînent S1.", ["s1", "llm"]],
 ];
+function sotaCard(i, slot) {
+  const [pb, method, refs, ours] = SOTA[i];
+  // slot: 0 centre · -1/+1 peeking at the edges · beyond: waiting off-slide · "row": regrouped
+  const geo = slot === "row" ? { x: M + i * 2.46, y: 1.95, w: 2.3, h: 2.2 }
+    : slot === 0 ? { x: 3.17, y: 1.85, w: 7.0, h: 3.85 }
+    : slot === -1 ? { x: -3.65, y: 2.45, w: 4.3, h: 2.65 }
+    : slot === 1 ? { x: 12.68, y: 2.45, w: 4.3, h: 2.65 }
+    : { x: slot < 0 ? -9.5 : 18.5, y: 2.45, w: 4.3, h: 2.65 };
+  const big = slot === 0, small = slot === "row";
+  return card([
+    { text: pb, options: { fontSize: big ? 16 : 12, bold: true, color: C.tealStrong, breakLine: true } },
+    { text: method, options: { fontSize: big ? 30 : small ? 15 : 18, bold: true, breakLine: true, paraSpaceBefore: big ? 6 : 2 } },
+    { text: refs, options: { fontSize: big ? 15 : 11, color: C.text2, breakLine: true, paraSpaceBefore: big ? 4 : 2 } },
+    ...(big ? [{ text: " ", options: { fontSize: 10, breakLine: true } },
+      { text: "Dans BankCascade : ", options: { fontSize: 17, bold: true, color: C.text } }, { text: ours, options: { fontSize: 17, color: C.text } }] : []),
+  ], { ...geo, margin: big ? pad(22, 26) : pad(12, 14), valign: big ? "middle" : "top", objectName: `!!sota-${i}` });
+}
+SOTA.forEach((item, k) => {
+  slides.push({
+    layout: "BC_CONTENT", title: "Comment ce problème a été abordé",
+    notes: [
+      "[B · 0:12] Notre problème se décompose en cinq sous-problèmes déjà étudiés. D'abord, savoir s'abstenir quand on n'est pas sûr : la prédiction sélective. Chez nous, c'est le seuil τ.",
+      "[B · 0:10] Ensuite, savoir déléguer à un expert : le learning to defer. Chez nous, c'est la file de revue humaine.",
+      "[B · 0:10] Savoir si sa confiance est fiable : la calibration, ici par mise à l'échelle de température.",
+      "[B · 0:10] Économiser un LLM coûteux : les cascades et le routage, comme FrugalGPT ou RouteLLM.",
+      "[B · 0:10] Et apprendre des cas difficiles : l'apprentissage actif, aujourd'hui avec des LLM comme annotateurs.",
+    ][k],
+    els: [
+      ...kicker("04", "État de l'art", "B"), ...miniPipeline(item[4]),
+      ...SOTA.map((_, i) => sotaCard(i, i - k)),
+      text(`${k + 1} / ${SOTA.length}`, { x: 5.67, y: 5.9, w: 2, h: 0.35, fontSize: 13, color: C.muted, align: "center", objectName: "!!sota-count" }),
+    ],
+  });
+});
 slides.push({
   layout: "BC_CONTENT", title: "Comment ce problème a été abordé",
-  notes: "[B · 1:00] Notre problème se décompose en cinq sous-problèmes déjà étudiés. S'abstenir quand on n'est pas sûr : la prédiction sélective. Déléguer à un expert : le learning to defer. Savoir si sa confiance est fiable : la calibration. Réduire l'usage d'un LLM coûteux : les cascades et le routage, comme FrugalGPT ou RouteLLM. Et apprendre à partir des cas difficiles : l'apprentissage actif, aujourd'hui avec des LLM comme annotateurs.",
+  notes: "[B · 0:10] Chacune de ces approches résout une partie du problème. Notre angle : les combiner toutes les cinq, avec un petit modèle en premier — pas un LLM — et un humain en dernier.",
   els: [
-    ...kicker("04", "État de l'art", "B"), ...miniPipeline([]),
-    ...SOTA.map(([pb, method, refs], i) => card([
-      { text: pb, options: { fontSize: 13, bold: true, color: C.tealStrong, breakLine: true } },
-      { text: method, options: { fontSize: 17, bold: true, breakLine: true } },
-      { text: refs, options: { fontSize: 12, color: C.text2 } },
-    ], { x: M + (i % 3) * 4.13, y: 1.95 + Math.floor(i / 3) * 2.05, w: 3.87, h: 1.8, objectName: `!!sota-${i}` }, { enter: "right" })),
-    card([{ text: "Notre angle", options: { fontSize: 13, bold: true, color: C.tealStrong, breakLine: true } },
-      { text: "Combiner les cinq, avec un petit modèle (pas un LLM) en premier et un humain en dernier.", options: { fontSize: 15, bold: true } }],
-    { x: M + 2 * 4.13, y: 4.0, w: 3.87, h: 1.8, fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!angle" }, { enter: "right" }),
+    ...kicker("04", "État de l'art", "B"), ...miniPipeline(["s1", "llm", "hum"]),
+    ...SOTA.map((_, i) => sotaCard(i, "row")),
+    card([{ text: "Notre angle", options: { fontSize: 14, bold: true, color: C.tealStrong, breakLine: true } },
+      { text: "Combiner les cinq, avec un petit modèle (pas un LLM) en premier et un humain en dernier.", options: { fontSize: 22, bold: true } }],
+    { x: M, y: 4.5, w: 12.13, h: 1.5, margin: pad(14, 22), valign: "middle", fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!angle" }, { enter: "right" }),
   ],
 });
 
@@ -344,6 +375,104 @@ slides.push({
     card([{ text: "Boucle d'apprentissage   ", options: { bold: true, color: C.tealStrong, fontSize: 14 } },
       { text: "les cas difficiles étiquetés avec assurance par le LLM réentraînent le modèle rapide ; τ est recalibré à chaque tour.", options: { fontSize: 15 } }],
     { x: M, y: 5.45, w: 12.13, h: 0.95, margin: pad(10, 18), fill: { color: C.tealTint }, line: { color: C.tealTint }, valign: "middle", objectName: "!!loop" }, { enter: "right" }),
+  ],
+});
+
+// 7b–7d — "Suivons un message": camera zoom into the pipeline (inspired by the Spa track zooms
+// of the Analyse Numérique deck). The big !!node-* objects of slide 7 are re-drawn scaled and
+// panned, so Morph moves the camera; the off-centre nodes peek in from the edges.
+const EXAMPLES = (() => {
+  const f = path.join(ROOT, "app/web/data/examples.json");
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : [];
+})();
+const EX = EXAMPLES.find((e) => e.kind === "rescue") || {
+  text: "Will you reinstate my PIN?", gold: "pin_blocked",
+  trace: { s1_topk: ["get_physical_card", "change_pin", "pin_blocked", "lost_or_stolen_card", "atm_support"], s1_probs: [0.448, 0.437, 0.084, 0.002, 0.001], s1_conf: 0.448,
+    llm_label: "pin_blocked", llm_candidates: ["pin_blocked", "get_physical_card", "change_pin", "atm_support", "lost_or_stolen_card"], llm_rationale: "The customer is asking to reinstate their PIN, which implies it was blocked or locked." },
+};
+const TAU = (() => {
+  const f = path.join(ROOT, "app/web/data/meta.json");
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).tau : 0.936;
+})();
+const FUSION_W = 0.5;
+const exFusion = (() => {
+  const t = EX.trace, j = t.s1_topk.indexOf(t.llm_label);
+  if (j < 0) return t.s1_topk[0];
+  return t.llm_label === t.s1_topk[0] || t.s1_probs[j] + FUSION_W > t.s1_probs[0] ? t.llm_label : t.s1_topk[0];
+})();
+
+// pipeline geometry of slide 7, transformed: X = ox + s·x, Y = oy + s·y
+function pipeline(s, ox, oy, litArrows = []) {
+  const out = [];
+  ROUTES.forEach((r, i) => {
+    const x = ox + s * (M + i * 4.25), y = oy + s * 2.35, sz = 1.25 * s;
+    out.push(shape(pres.ShapeType.roundRect, { x, y, w: sz, h: sz, rectRadius: 0.28 * s, fill: { color: r.color }, line: { type: "none" }, objectName: `!!node-${r.key}` }));
+    out.push(image(icon(r.icon, "FFFFFF"), { x: x + 0.3 * s, y: y + 0.3 * s, w: sz - 0.6 * s, h: sz - 0.6 * s, objectName: `!!icon-${r.key}` }));
+  });
+  [0, 1].forEach((i) => out.push(shape(pres.ShapeType.line, {
+    x: ox + s * (M + 1.45 + i * 4.25), y: oy + s * 2.97, w: s * 2.6, h: 0,
+    line: { color: litArrows.includes(i) ? (i === 0 ? C.llm : C.hum) : C.borderStrong, width: 2 * Math.min(s, 1.5), endArrowType: "triangle" }, objectName: `!!arrow-${i}`,
+  })));
+  return out;
+}
+const msgBubble = (x, y, w = 4.6) => card([{ text: `« ${EX.text} »`, options: { fontSize: 18, italic: true } }],
+  { x, y, w, h: 0.62, valign: "middle", margin: pad(8, 16), fill: { color: C.surface }, line: { color: C.borderStrong, width: 1 }, objectName: "!!msg" });
+
+slides.push({
+  layout: "BC_CONTENT", title: "Suivons un message : le modèle rapide",
+  notes: `[A · 0:20] Suivons un vrai message du jeu de test : « ${EX.text} ». Le modèle rapide propose ${EX.trace.s1_topk[0]} avec une confiance calibrée de ${pct(EX.trace.s1_conf)} — bien en dessous du seuil τ = ${pct(TAU)}. Il hésite entre plusieurs intentions : le message est escaladé.`,
+  els: [
+    ...kicker("05", "Étude comparative", "A"),
+    ...pipeline(1.6, 1.04, -2.01),
+    msgBubble(4.45, 1.72, 4.1),
+    card([{ text: "Propositions du modèle rapide (confiance calibrée)", options: { fontSize: 12, bold: true, color: C.text2, breakLine: true } },
+      ...EX.trace.s1_topk.flatMap((l, i) => [
+        { text: l, options: { fontFace: MONO, fontSize: 14, bold: i === 0, color: i === 0 ? C.s1Text : C.text } },
+        { text: `   ${pct(EX.trace.s1_probs[i])}`, options: { fontSize: 14, color: C.text2, breakLine: i < 4 } }])],
+    { x: M, y: 4.25, w: 5.6, h: 2.35, margin: pad(12, 16), objectName: "!!zoom-detail" }, { enter: "right" }),
+    shape(pres.ShapeType.roundRect, { x: 6.7, y: 5.25, w: 6.0, h: 0.22, rectRadius: 0.11, fill: { color: C.border }, line: { type: "none" }, objectName: "!!meter-track" }, { enter: "right" }),
+    shape(pres.ShapeType.roundRect, { x: 6.7, y: 5.25, w: Math.max(0.22, 6.0 * EX.trace.s1_conf), h: 0.22, rectRadius: 0.11, fill: { color: C.llm }, line: { type: "none" }, objectName: "!!meter-fill" }, { enter: "right" }),
+    shape(pres.ShapeType.rect, { x: 6.7 + 6.0 * TAU - 0.02, y: 5.05, w: 0.04, h: 0.62, fill: { color: C.text }, line: { type: "none" }, objectName: "!!meter-tau" }, { enter: "right" }),
+    text(`τ = ${pct(TAU)}`, { x: 6.7 + 6.0 * TAU - 0.8, y: 4.68, w: 1.6, h: 0.3, fontSize: 12, bold: true, align: "center", objectName: "!!meter-tau-lab" }, { enter: "right" }),
+    text([{ text: `Confiance ${pct(EX.trace.s1_conf)}`, options: { bold: true, color: C.llmText, fontSize: 18, breakLine: true } },
+      { text: "< τ : le modèle rapide hésite → le message part au LLM", options: { fontSize: 14, color: C.text2 } }],
+    { x: 6.7, y: 5.75, w: 6.0, h: 0.85, objectName: "!!meter-text" }, { enter: "right" }),
+  ],
+});
+
+slides.push({
+  layout: "BC_CONTENT", title: "Suivons un message : le LLM",
+  notes: `[A · 0:20] Le LLM reçoit le message et les 5 propositions, dans un ordre mélangé pour ne pas l'influencer. Il répond en JSON contraint : ${EX.trace.llm_label}, avec une justification d'une phrase. Différent du premier choix du modèle rapide.`,
+  els: [
+    ...kicker("05", "Étude comparative", "A"),
+    ...pipeline(1.6, -2.09, -2.01, [0]),
+    msgBubble(7.95, 1.72, 4.2),
+    card([{ text: "Le LLM choisit parmi les 5 propositions (ordre mélangé)", options: { fontSize: 12, bold: true, color: C.text2, breakLine: true } },
+      ...(EX.trace.llm_candidates.length ? EX.trace.llm_candidates : EX.trace.s1_topk).flatMap((c, i, arr) => [
+        { text: c === EX.trace.llm_label ? `▶ ${c}` : `   ${c}`, options: { fontFace: MONO, fontSize: 14, bold: c === EX.trace.llm_label, color: c === EX.trace.llm_label ? C.llmText : C.muted, breakLine: i < arr.length - 1 } }])],
+    { x: M, y: 4.25, w: 5.6, h: 2.35, margin: pad(12, 16), objectName: "!!zoom-detail-llm" }, { enter: "right" }),
+    card([{ text: "Réponse (JSON contraint)", options: { fontSize: 12, bold: true, color: C.llmText, breakLine: true } },
+      { text: EX.trace.llm_label || "aucune", options: { fontFace: MONO, fontSize: 20, bold: true, breakLine: true } },
+      { text: EX.trace.llm_rationale ? `« ${EX.trace.llm_rationale} »` : "", options: { fontSize: 14, italic: true, color: C.text2 } }],
+    { x: 6.55, y: 4.25, w: 6.18, h: 2.35, margin: pad(12, 18), fill: { color: C.llmTint }, line: { color: C.llmTint }, objectName: "!!llm-answer" }, { enter: "right" }),
+  ],
+});
+
+slides.push({
+  layout: "BC_CONTENT", title: "Suivons un message : la décision",
+  notes: `[A · 0:20] Dernière étape : la règle de confiance. Avec la règle de fusion, le choix du LLM reçoit un bonus ; le modèle rapide ne garde sa réponse que s'il est nettement plus sûr. Ici, le LLM l'emporte : ${exFusion}. C'est la bonne intention. Un message coûte environ 75 millisecondes quand le modèle rapide est sûr, quelques secondes quand le LLM intervient.`,
+  els: [
+    ...kicker("05", "Étude comparative", "A"),
+    ...pipeline(1, 0, 0, [0]),
+    msgBubble(M, 1.5, 5.2),
+    ...[["Auto-confiance", EX.trace.llm_label, "le LLM se dit sûr"], ["Accord", EX.trace.llm_label === EX.trace.s1_topk[0] ? EX.trace.llm_label : null, "il doit confirmer S1"], ["Fusion", exFusion, "S1 arbitre avec un bonus pour le LLM"]]
+      .map(([rule, lab, why], i) => card([
+        { text: rule.toUpperCase(), options: { fontSize: 11, bold: true, color: i === 2 ? C.tealStrong : C.text2, charSpacing: 1, breakLine: true } },
+        { text: lab || "→ conseiller", options: { fontFace: lab ? MONO : FONT, fontSize: 16, bold: true, color: lab ? C.text : C.humText, breakLine: true } },
+        { text: why, options: { fontSize: 12, color: C.text2 } }],
+      { x: M + i * 4.13, y: 4.55, w: 3.87, h: 1.35, margin: pad(10, 16), fill: { color: i === 2 ? C.tealTint : C.surface }, line: { color: i === 2 ? C.teal : C.border, width: i === 2 ? 1.5 : 0.75 }, objectName: `!!rule-out-${i}` }, { enter: "right" })),
+    text([{ text: "Intention réelle : ", options: { color: C.text2 } }, { text: EX.gold, options: { fontFace: MONO, bold: true } }, { text: exFusion === EX.gold ? "   ✓" : "   ✗", options: { bold: true, color: exFusion === EX.gold ? C.tealStrong : C.humText } }],
+      { x: M, y: 6.1, w: 8, h: 0.4, fontSize: 15, objectName: "!!gold" }, { enter: "right" }),
   ],
 });
 

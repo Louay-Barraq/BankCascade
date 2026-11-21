@@ -42,3 +42,6 @@ logs/
 # Office lock / auto-repair files (PowerPoint)
 ~$*
 *Repaired.pptx
+
+# Deck test builds
+presentation/test_build*.pptx

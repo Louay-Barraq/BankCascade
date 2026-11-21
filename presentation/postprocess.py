@@ -112,7 +112,9 @@ def drop_dangling_overrides(xml: str, parts: set[str]) -> str:
 
 def main(path: str) -> None:
     src = Path(path)
-    tmp = Path(tempfile.mkstemp(suffix=".pptx")[1])
+    fd, tmp_name = tempfile.mkstemp(suffix=".pptx")
+    os.close(fd)  # Windows: an open descriptor blocks the final move
+    tmp = Path(tmp_name)
     slides = 0
     with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
