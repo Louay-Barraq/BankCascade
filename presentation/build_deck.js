@@ -608,15 +608,66 @@ slides.push({
   ],
 });
 
-// 11 — Cascade vs références [A]  (results pending)
+// 11a–c — Cascade vs références: progressive build (Morph): bars keep their names, so earlier
+// bars stay in place while new systems slide in. Reads the latest run-static (final run first).
+const STATIC = (() => {
+  const dir = path.join(ROOT, "results");
+  if (!fs.existsSync(dir)) return null;
+  const runs = fs.readdirSync(dir).filter((d) => d.endsWith("run-static") && fs.existsSync(path.join(dir, d, "main_table.csv"))).sort();
+  const pick = runs.filter((d) => d.includes("_final_")).pop() || runs.pop();
+  if (!pick) return null;
+  const lines = fs.readFileSync(path.join(dir, pick, "main_table.csv"), "utf8").trim().split(/\r?\n/);
+  const head = lines[0].split(",");
+  const rows = {};
+  for (const ln of lines.slice(1)) {
+    const cells = ln.split(",");
+    const r = Object.fromEntries(head.map((h, i) => [h, i === 0 ? cells[0] : Number(cells[i])]));
+    if (!r.system.includes("[B subsample]")) rows[r.system.split(" ")[0]] = r;
+  }
+  return { run: pick, rows };
+})();
+const SYS_FR = { "A'": "Modèle rapide seul", "B'": "LLM seul · 5 propositions", "B": "LLM seul · 77 intentions",
+  "E": "Cascade · auto-confiance", "E''": "Cascade · fusion", "E'": "Cascade · accord" };
+function resultBars(codes, highlight = [], fresh = codes, last = false) {
+  if (!STATIC) return [];
+  const x0 = M + 3.35, wMax = 6.9, lo = 0.6, hi = 1.0;
+  return codes.filter((c) => STATIC.rows[c]).flatMap((c, i) => {
+    const isNew = fresh.includes(c);
+    const id = c.replace(/'/g, "p"); // object names: no apostrophes (they get XML-escaped)
+    const enter = isNew ? (last ? "right" : "in") : (last ? "out" : undefined);
+    const r = STATIC.rows[c], v = r.accuracy_deferred_wrong, y = 2.05 + i * 0.66;
+    const w = Math.max(0.05, ((v - lo) / (hi - lo)) * wMax);
+    const color = c === "A'" ? C.s1 : c.startsWith("E") ? (highlight.includes(c) ? C.teal : C.tealLight) : C.borderStrong;
+    const extra = c === "E'" ? `  ·  ${pct(r.accuracy_decided)} sur décidés, ${pct(r.deferral_rate, 0)} au conseiller` : "";
+    return [
+      text(SYS_FR[c], { x: M, y, w: 3.2, h: 0.5, fontSize: 15, bold: highlight.includes(c), align: "right", valign: "middle", objectName: `!!bar-lab-${id}` }, { enter }),
+      shape(pres.ShapeType.roundRect, { x: x0, y: y + 0.08, w, h: 0.36, rectRadius: 0.08, fill: { color }, line: { type: "none" }, objectName: `!!bar-${id}` }, { enter }),
+      text([{ text: pct(v), options: { bold: true, color: C.text } }, { text: extra, options: { color: C.text2, fontSize: 12 } }],
+        { x: x0 + w + 0.12, y, w: 5.5, h: 0.5, fontSize: 15, valign: "middle", objectName: `!!bar-val-${id}` }, { enter }),
+    ];
+  });
+}
+const resAxisNote = text("Précision sur le test officiel, message transmis à un conseiller = erreur · barres à partir de 60 %", { x: M, y: 6.25, w: 10, h: 0.3, fontSize: 11, color: C.muted, objectName: "!!bar-axis" });
+const R_ = STATIC ? STATIC.rows : {};
 slides.push({
-  layout: "BC_CONTENT", title: "La cascade face aux approches de référence",
-  notes: "[A · 0:50] À compléter après run-static : précision sur les messages décidés, taux d'escalade, taux de transmission à un humain, coût et latence pour A′ (modèle rapide seul), B (LLM seul), C (escalade aléatoire) et E (notre cascade).",
-  els: [
-    ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1", "llm", "hum"]),
-    card([{ text: "Résultats en cours — run-static", options: { fontSize: 18, bold: true, color: C.text2, breakLine: true } },
-      { text: "Tableau principal et graphique de comparaison (précision, escalade, coût, latence) pour A′, B, C, D, E", options: { fontSize: 14, color: C.text2 } }],
-    { x: M, y: 1.95, w: 12.13, h: 4.4, fill: { color: C.subtle }, line: { color: C.borderStrong, dashType: "dash" }, align: "center", valign: "middle", objectName: "!!static" }, { enter: "right" }),
+  layout: "BC_CONTENT", title: "Le modèle rapide seul est déjà fort",
+  notes: STATIC ? `[A · 0:15] Sur le test officiel, le modèle rapide seul atteint ${pct(R_["A'"].accuracy_deferred_wrong)}. Le LLM seul fait moins bien : ${pct(R_["B'"].accuracy_deferred_wrong)} avec les 5 propositions, et ${R_.B ? pct(R_.B.accuracy_deferred_wrong) : "moins encore"} avec les 77 intentions — tout en étant bien plus lent.` : "[A · 0:15] Résultats à compléter (run-static).",
+  els: [...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1"]), ...resultBars(["A'", "B'", "B"]), resAxisNote],
+});
+slides.push({
+  layout: "BC_CONTENT", title: "Ajouter le LLM… ne suffit pas",
+  notes: STATIC ? `[A · 0:15] Première cascade : le modèle rapide garde 75 % des messages, le LLM tranche le reste avec la règle d'auto-confiance. Résultat : ${pct(R_.E.accuracy_deferred_wrong)}, pas mieux que le modèle rapide seul. Sur les messages difficiles, le LLM n'a pas raison plus souvent que lui.` : "[A · 0:15] À compléter.",
+  els: [...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1", "llm"]), ...resultBars(["A'", "E", "B'", "B"], [], ["E"]), resAxisNote],
+});
+slides.push({
+  layout: "BC_CONTENT", title: "La fusion : meilleure que chacun des deux",
+  notes: STATIC ? `[A · 0:25] La clé est la règle de confiance. Avec la fusion, les probabilités du modèle rapide arbitrent la réponse du LLM : ${R_["E''"] ? pct(R_["E''"].accuracy_deferred_wrong) : "—"}, mieux que le modèle rapide seul, sans aucun message transmis à un humain. Si l'on accepte ${R_["E'"] ? pct(R_["E'"].deferral_rate, 0) : "—"} de messages pour un conseiller, la règle d'accord atteint ${R_["E'"] ? pct(R_["E'"].accuracy_decided) : "—"} de bonnes réponses sur ce qui est décidé. Et la cascade coûte environ 90 % de moins que le LLM seul.` : "[A · 0:25] À compléter.",
+  els: [...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1", "llm", "hum"]),
+    ...resultBars(["A'", "E''", "E", "E'", "B'", "B"], ["E''"], ["E''", "E'"], true), resAxisNote,
+    ...(STATIC && R_.B && R_.E ? [card([{ text: "COÛT / LATENCE", options: { fontSize: 11, bold: true, color: C.text2, charSpacing: 1, breakLine: true } },
+      { text: `−${Math.round((1 - R_.E.cost_per_1k_usd / R_.B.cost_per_1k_usd) * 100)}${NB}%`, options: { fontSize: 30, bold: true, color: C.tealStrong, breakLine: true } },
+      { text: `${(R_.E.latency_mean_ms / 1000).toFixed(1).replace(".", ",")}${NB}s contre ${(R_.B.latency_mean_ms / 1000).toFixed(1).replace(".", ",")}${NB}s (LLM seul)`, options: { fontSize: 13, color: C.text2 } }],
+    { x: 10.1, y: 4.35, w: 2.63, h: 1.75, margin: pad(12, 14), fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!cost-tile" }, { enter: "right" })] : []),
   ],
 });
 
@@ -727,8 +778,10 @@ const objs = slides.map((sd) => {
 slides.forEach((sd, i) => {
   sd.els.forEach((e) => {
     e.draw(objs[i]);
-    if (e.enter === "right" && i > 0) e.draw(objs[i - 1], W, 0);    // waits off the right edge
-    if (e.enter === "right" && i < slides.length - 1) e.draw(objs[i + 1], -W, 0); // leaves to the left
+    // "right" = both ghosts; "in" = only waits off the right edge; "out" = only leaves to the left
+    // (progressive builds: an object already on the neighbouring slide must not get a same-name ghost)
+    if ((e.enter === "right" || e.enter === "in") && i > 0) e.draw(objs[i - 1], W, 0);
+    if ((e.enter === "right" || e.enter === "out") && i < slides.length - 1) e.draw(objs[i + 1], -W, 0);
   });
 });
 
