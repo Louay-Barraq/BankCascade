@@ -155,7 +155,12 @@ Escalated messages are classified by `qwen2.5:7b-instruct` [@qwen2024qwen25], an
 
 **Constrained output and validation.** The model must return JSON `{"label", "confidence", "rationale"}`. For every request we build a JSON schema whose `label` field is an enumeration of exactly that request's candidates plus `none_of_these`, and `confidence` is one of `high`, `medium`, `low`; Ollama uses this schema for constrained decoding, so the model can only emit an allowed label [`llm/schema.py`]. The answer is still parsed and validated in code. If it is invalid, the model is asked once more with a short reminder; if the second answer is also invalid, the message goes to the human queue [`llm/system2.py`]. Decoding is greedy (temperature 0) with a fixed seed and at most 150 output tokens.
 
-**Trust rule and human deferral.** An LLM answer is accepted only if it is valid, is not `none_of_these`, and its self-reported confidence is not `low`. The self-reported confidence is deliberately used only as a weak extra filter on top of validity. Every other escalated message — invalid output, `none_of_these`, or low confidence — is **deferred to a simulated human queue** (an SQLite table recording the reason) [`loop/buffer.py`]. Deferred messages receive no automatic label and are never counted as correct in our main metrics.
+**Trust rules and human deferral.** The pre-specified rule (*self-confidence*) accepts an LLM answer only if it is valid, is not `none_of_these`, and its self-reported confidence is not `low`. Every other escalated message — invalid output, `none_of_these`, or low confidence — is **deferred to a simulated human queue** (an SQLite table recording the reason) [`loop/buffer.py`]. Deferred messages receive no automatic label and are never counted as correct in our main metrics. Because the feasibility probe showed that the LLM almost always claims high confidence (Section 6.2), we also evaluate two alternatives, both fixed on Calibration [`routing/fusion.py`, `llm/system2.py`]:
+
+- *Agreement*: the LLM's answer is accepted only if it equals S1's top-1 label; otherwise the message is deferred.
+- *Fusion*: S1's top-1 label and the LLM's label compete. The score of S1's label is S1's calibrated probability of it; the score of the LLM's label is S1's calibrated probability *of that label* plus a bonus w; the higher score wins, and if the LLM gives no usable label the message keeps S1's label. The LLM therefore overrules S1 unless S1 is clearly more confident in its own answer than in the LLM's. Optionally, messages whose winning score falls below a threshold are deferred; the threshold is set on Calibration for a given human budget. We use w = 0.5, the best value of a small grid (0–1) on the Calibration probe.
+
+**Model and prompt versions.** The prompt above is version v1. Version v2 replaces the automatic descriptions (label name with spaces) by a hand-written one-line description for every intent — stating, for confusable pairs, the deciding detail — and shows four Train examples per candidate instead of two. Both were developed and compared on Calibration only. The final System 2 is a **QLoRA fine-tuned Qwen2.5-7B-Instruct** (`bankcascade-qwen7b`): LoRA rank 16 on all attention and MLP projections of the 4-bit base model, two epochs over 5,400 Train messages (the early-stopping slice held out), learning rate 2·10⁻⁴, trained with Unsloth on a free Kaggle T4 GPU and exported to GGUF `Q4_K_M` for Ollama [`notebooks/finetune_s2_kaggle_7b.ipynb`]. Each training example is exactly the System 2 prompt the model sees at inference (v2 descriptions, no examples, prompt version ft1) followed by the target JSON; the candidates are the gold intent plus the four intents S1 finds most similar, shuffled, and 10 % of examples leave the gold out with target `none_of_these` [`llm/finetune_data.py`]. No Calibration or Test message is used.
 
 **Caching and cost.** Every LLM call goes through an on-disk cache keyed by a SHA-256 hash of the model name, messages, schema, decoding parameters and prompt version [`llm/cache.py`]. Re-running an experiment therefore costs nothing, and the cached entry keeps the originally measured latency so that latency figures remain honest. Token counts are taken from the server response; the cost of each call is estimated as if the same tokens were processed by a low-cost hosted model ($0.15 per million input tokens and $0.60 per million output tokens), so that the cascade's cost saving can be expressed in money even though our runs are local.
 
@@ -189,7 +194,10 @@ All systems are evaluated on the same Test set (3,080 messages) and every thresh
 | B′ | LLM only, S1 top-5 | Every message goes to the LLM with S1's top-5 candidates — isolates the value of the LLM from the value of *routing*. |
 | C | Random escalation | The same number of messages as E is escalated, but chosen uniformly at random (fixed seed); same LLM and trust rule. |
 | D | Raw-confidence cascade | Cascade on the uncalibrated softmax (T = 1); its threshold τ_raw is chosen on Calibration for the same 25 % escalation target. |
-| E | Calibrated cascade | The full static system of Section 4: temperature scaling, τ for 25 % escalation, LLM, trust rule, human queue. |
+| E | Calibrated cascade | The full static system of Section 4: temperature scaling, τ for 25 % escalation, LLM, self-confidence trust rule, human queue. |
+| E′ | E, agreement rule | Same LLM answers; accepted only when the LLM confirms S1's top-1, otherwise deferred. |
+| E″ | E, fusion rule | Same LLM answers; S1's calibrated probabilities arbitrate between S1's and the LLM's label (w = 0.5); nothing deferred except by rule. |
+| E‴ | E″ + 5 % budget | Fusion with deferral below a score threshold fixed on Calibration for a 5 % human budget. |
 | F | Adaptive cascade | E after each of the 4 rounds of the learning loop (Section 4.6), with LLM labels. |
 | G | Adaptive cascade, gold labels | Same as F, but selected messages are labelled with their ground truth — an upper bound on what the loop could gain without LLM label noise. _(Stretch goal.)_ |
 
@@ -197,13 +205,13 @@ All systems are evaluated on the same Test set (3,080 messages) and every thresh
 
 Comparing A′ with E tests whether escalation pays off (H1); C and D against E test whether *which* messages are escalated matters, and whether calibration matters for choosing them (H2, H3); B and B′ show what the LLM achieves alone and how much of its strength comes from the candidate restriction; F across rounds tests H4, and F against G tests H5.
 
-To keep cost bounded, B′ is run first: its prompts are a superset of those of C, D and E (they use the same S1 candidates and per-message shuffling), so the cascades are then answered from the cache. _[TODO(team): B and B′ on the full Test set require ≈ 6,000 LLM calls (several hours on our hardware). Decide whether to run them on all 3,080 messages or on a fixed stratified subsample (`eval.llm_only_max_items`); if subsampled, state the size here and report the cascades on the same subsample as well for a like-for-like comparison.]_
+To keep cost bounded, B′ is run first: its prompts are a superset of those of C, D and E (they use the same S1 candidates and per-message shuffling), so the cascades are then answered from the cache; E′, E″ and E‴ reuse exactly the same answers. **B and B′ are run on a fixed stratified Test subsample of 770 messages** (10 per intent, seed 42) instead of all 3,080, because on our hardware the LLM-only baselines alone would take more than ten hours; A′, E, E′ and E″ are also reported on that subsample for a like-for-like comparison. B is reported from the run with the zero-shot Qwen2.5-7B (prompt v2): the fine-tuned System 2 was never trained on the 77-label prompt, and B's role — showing what an LLM achieves on its own — is served by the zero-shot model.
 
 ## 5.2 Evaluation protocol
 
 The protocol follows four rules, enforced in code where possible.
 
-1. **Test is for reporting only.** No hyperparameter, threshold, temperature, prompt or selection rule is chosen by looking at Test. The prompt (version v1, Appendix A) was written from the specification before any evaluation; any later revision is developed on Calibration messages only — the feasibility probe in Section 6 uses the 200 Calibration messages on which S1 is least confident — and bumps the prompt version.
+1. **Test is for reporting only.** No hyperparameter, threshold, temperature, prompt or selection rule is chosen by looking at Test. The prompt (version v1, Appendix A) was written from the specification before any evaluation; any later revision is developed on Calibration messages only — the feasibility probe uses the 200 Calibration messages on which S1 is least confident, and the System 2 comparison the 375 that the cascade escalates (Section 6.2) — and bumps the prompt version. The rule for adopting a new System 2 (≥ 3 points over the frozen one on those 375 messages) was written down before the candidates were run.
 2. **No leakage between splits.** Item-ID disjointness of Train, its dev slice, Calibration, Stream and Test — and of the cases selected from Stream for retraining — is asserted before every training run.
 3. **Deferred is not correct.** Messages deferred to the human queue are never counted as correct in the main metric; the "oracle human" variant is reported separately and labelled as such.
 4. **Selection never sees gold labels** in the LLM-label setting; a unit test makes the selection fail if it accesses the ground-truth column.
@@ -214,9 +222,9 @@ Metrics are those defined in Section 4.7. Every experiment writes a results fold
 
 ## 5.3 Hardware, software and models
 
-All experiments ran on a single laptop: an Apple M1 with 16 GB of unified memory (macOS 27). DistilBERT was fine-tuned on the M1 GPU through PyTorch's MPS backend (≈ 13 minutes per training run of 8 epochs); S1 latency is measured separately on the CPU at batch size 1, which is the relevant setting for answering one incoming message. The LLM is **Qwen2.5-7B-Instruct** [@qwen2024qwen25] (7.6 B parameters, 4-bit `Q4_K_M` quantisation) served by Ollama 0.40.16 with Metal acceleration and a 4,096-token context window, queried sequentially (one request at a time). The full-label prompt fits comfortably in this window.
+Development started on an Apple M1 laptop (16 GB, macOS 27), where DistilBERT was first fine-tuned through PyTorch's MPS backend (≈ 13 minutes per 8-epoch run). The reported experiments ran on a Windows 10 desktop with an NVIDIA GTX 1660 Super (6 GB): S1 training and inference on the GPU with mixed precision, the LLM served by Ollama 0.40.16 with flash attention, an 8-bit KV cache, one request at a time and a 2,048-token context (the longest prompt, the 77-label variant with v2 descriptions, is ≈ 1,700 tokens). A 7B model at 4-bit `Q4_K_M` quantisation does not fit entirely in 6 GB: about 16 % of it runs on the CPU, which explains a per-call latency of 3–5 s. S1 latency is measured on the CPU at batch size 1, the relevant setting for answering one incoming message. The QLoRA fine-tuning of System 2 ran on a free Kaggle NVIDIA T4 (16 GB). The splits, trained S1 and LLM cache were copied between machines so that both used identical data and answers.
 
-Software: Python 3.14.3, PyTorch 2.15.0, Transformers 5.23.0, scikit-learn 1.9.1, NumPy 2.5.5, pandas 3.1.1. The exact dependency set is pinned by `requirements.txt` and the resolved configuration saved with every run.
+Software (desktop): Python 3.12.10, PyTorch 2.11.0 (CUDA 12.8), Transformers 5.23.0, scikit-learn 1.9.1, NumPy 2.5.5, pandas 3.1.1. The dependency set is pinned by `requirements.txt` and the resolved configuration is saved with every run.
 
 ## 5.4 Latency and cost accounting
 
@@ -227,12 +235,39 @@ Software: Python 3.14.3, PyTorch 2.15.0, Transformers 5.23.0, scikit-learn 1.9.1
 # 6. Results
 
 ## 6.1 System 1 and calibration
-_[TODO: S1 accuracy / macro-F1 / top-5 on Test; ECE before/after; reliability diagram (chart 3).]_
 
-## 6.2 Static cascade vs baselines
-_[TODO: main table; risk–coverage curve (chart 1); τ chart (chart 2); system comparison (chart 4).]_
+Fine-tuned for 8 epochs on 5,400 messages, DistilBERT reaches **89.4 %** accuracy on Calibration (macro-F1 0.891, top-5 accuracy 0.982) and **91.3 %** on Test (macro-F1 0.913, top-5 0.985), with a mean CPU latency of 75 ms per message (p95 80 ms) on the desktop. TF-IDF with logistic regression reaches 86.4 % on Test. The gap to published BANKING77 results (≈ 93 %) is expected: by design S1 sees only 54 % of the official training messages, the rest being reserved for Calibration and the Stream.
 
-## 6.3 Learning loop
+**Calibration barely changes this model.** The fitted temperature is T = 0.99: the 8-epoch model is already close to calibrated (ECE on Calibration 0.025 → 0.023; on Test 0.020 → 0.022). The calibrated and raw thresholds for 25 % escalation are almost identical (τ = 0.936, τ_raw = 0.933), and systems D and E route nearly the same messages (Section 6.3). The effect depends on the model and its training length: the same DistilBERT trained for 5 epochs was clearly under-confident (T = 0.78, ECE 0.068 → 0.017), and so was RoBERTa-base trained for 8 epochs at a lower learning rate (T = 0.81, ECE 0.063 → 0.024).
+
+**Encoder choice.** RoBERTa-base, trained with the same protocol, reached 89.7 % on Calibration (+0.3 points), within the noise of a 1,500-message split and below the 1-point gain we required before adopting a 3.5× slower model whose training is repeated in every round of the loop; DeBERTa-v3-base diverged during training. DistilBERT was kept (decision log D-015).
+
+At τ = 0.936, S1 keeps 75 % of Calibration messages with 98.0 % accuracy; the remaining 25 % are genuinely hard — S1 is right on only 63.7 % of them, and the true intent is among its top-5 candidates for 93.6 %.
+
+## 6.2 System 2 and trust rules (Calibration)
+
+All System 2 and trust-rule choices were made on the 375 Calibration messages that the cascade escalates at τ (the 25 % least confident), with a cascade-level estimate in which the other 1,125 messages keep S1's label (Table 5).
+
+| System 2 (candidates mode) | LLM acc. on escalated | Self-confidence: acc. / coverage | Agreement: acc. / coverage | Fusion: acc. (coverage 100 %) | Latency |
+|---|---|---|---|---|---|
+| Qwen2.5-7B zero-shot, prompt v1 | 0.549 | 0.878 / 99.3 % | 0.954 / 87.6 % | — | 5.1 s |
+| Qwen2.5-7B zero-shot, prompt v2 | 0.584 | 0.892 / 98.7 % | 0.955 / 88.3 % | 0.904 | 5.4 s |
+| Qwen2.5-3B zero-shot, v2 | 0.464 | 0.873 / 97.4 % | 0.952 / 86.1 % | — | 2.1 s |
+| Qwen2.5-3B fine-tuned (1 epoch) | 0.475 | 0.890 / 95.9 % | 0.951 / 87.0 % | — | 1.0 s |
+| Gemma 4 E4B zero-shot, v2 | 0.589 | 0.902 / 97.8 % | 0.956 / 87.9 % | 0.907 | 2.6 s |
+| Llama 3.1 8B zero-shot, v2 | 0.555 | 0.875 / 99.8 % | 0.951 / 88.1 % | — | 6.3 s |
+| **Qwen2.5-7B fine-tuned (2 epochs)** | **0.621** | 0.911 / 97.7 % | 0.948 / 90.3 % | **0.905** | 2.9 s |
+
+: Table 5 — System 2 candidates on the 375 escalated Calibration messages. S1 alone: 0.637 on these messages, 0.894 on all of Calibration. Accuracy columns are on automatically decided Calibration messages.
+
+Three findings drove the final design. First, **the zero-shot LLM is weaker than S1 on exactly the messages it receives** (0.549–0.589 vs 0.637), although it is right on a different subset: in the first probe each model alone was right on 45 of 200 messages, and when they agreed they were right 64.5 % of the time. With the self-confidence rule, which trusts the LLM 95–97 % of the time, the cascade therefore does not beat S1 alone. Second, better instructions help modestly (prompt v2: +3.5 points), fine-tuning on Train helps at 7B (+3.7 points over zero-shot, and half the latency) but not at 3B (+1.1), and model size matters most (3B → 7B zero-shot: +12 points). Third, **the trust rule matters more than the model**: the agreement rule raises accuracy on decided messages to ≈ 0.95 but defers ≈ 12 % of all messages, while the fusion rule turns the complementarity into accuracy without deferring anything — 0.904–0.907 versus 0.894 for S1 alone, almost independently of which LLM is used. With a 5 % human budget, fusion reaches 0.929 on decided messages (score threshold 0.743).
+
+Following the rule fixed before these probes (adopt a new System 2 only if it beats 0.584 by at least 3 points), the fine-tuned Qwen2.5-7B became System 2; E″ and E‴ were added to the Test evaluation as the improvement found on Calibration, while E keeps the pre-specified rule (D-018).
+
+## 6.3 Static cascade vs baselines (Test)
+_[TODO: final main table (run `*_final_run-static`); risk–coverage curve (chart 1); τ chart (chart 2); system comparison (chart 4).]_
+
+## 6.4 Learning loop
 _[TODO: rounds table; routing per round (chart 5); learning progression (chart 6); F vs G if completed.]_
 
 # 7. Error analysis
