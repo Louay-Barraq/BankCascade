@@ -24,7 +24,7 @@ Done on the desktop (decisions D-013 … D-017 in `docs/DECISIONS.md`):
 
 In progress / next:
 1. **System 2 candidates** (running 21 Nov, `logs/candidates.log`): fine-tuned 7B, zero-shot qwen3.5:9b, gemma4:e4b, llama3.1:8b on the 375-item probe. Pre-set rule: replace qwen2.5:7b + prompt v2 only if escalated-set LLM accuracy **≥ 0.614**; if one does, rerun the LLM parts of `run-static` with it.
-2. **`run-rounds`** (learning loop, ~4 h): `.\scriptsun_logged.ps1 -Name rounds run-rounds --config config/desktop.yaml --set llm.concurrency=1 --set llm.timeout_s=120`.
+2. **`run-rounds`** (learning loop, ~4 h): `.\scripts\run_logged.ps1 -Name rounds run-rounds --config config/desktop.yaml --set llm.concurrency=1 --set llm.timeout_s=120`.
 3. Then §14 steps 5–7 (report §6–7, deck slides 11–12, demo). Slide 10 is pinned to the reference probe (`BANKCASCADE_PROBE_RUN` in `build_deck.js`).
 
 ---
