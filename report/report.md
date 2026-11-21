@@ -294,7 +294,23 @@ Table 6 reports every system on the official Test set (run `20261121-052323_fina
 **Cost and latency.** The fine-tuned LLM used alone with S1's candidates (B′) is slightly more accurate than S1 on the messages it decides (0.923 vs 0.904 on the same subsample; 0.901 vs 0.904 once its 2.3 % deferrals count as errors), but it costs about four times as much as the cascade and is about 40 times slower than S1. Every cascade sends a quarter of the traffic to the LLM and costs ≈ $0.016 per 1,000 messages — 74 % less than B′ and 94 % less than the 77-label LLM — with a mean latency of 0.8 s instead of 2.9 s (B′) or 12.8 s (B).
 
 ## 6.4 Learning loop
-_[TODO: rounds table; routing per round (chart 5); learning progression (chart 6); F vs G if completed.]_
+Table 7 follows the adaptive cascade F over four rounds (run `20261121-065047_final_run-rounds-llm`; same frozen setup as E, self-confidence rule). Each round processed one Stream chunk of ≈ 625 messages, selected LLM-labelled hard cases, retrained S1 from the pre-trained checkpoint on Train plus all selected cases (≈ 24 minutes per retraining on the desktop GPU), recalibrated T and τ on Calibration, and evaluated on Test.
+
+| Round | Cases added (cum.) | LLM label noise | T | τ | S1 accuracy | S1 coverage at 97 % target | Escalated | To human | Cascade acc. on decided | Cascade acc., deferred = wrong |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 0 | — | 0.99 | 0.936 | 91.33 % | 83.8 % | 25.7 % | 1.5 % | 92.8 % | 91.40 % |
+| 1 | 52 | 52 % | 0.91 | 0.921 | 91.07 % | 80.6 % | 25.2 % | 2.0 % | 93.2 % | 91.40 % |
+| 2 | 96 | 57 % | 0.98 | 0.936 | 91.53 % | 83.0 % | 25.4 % | 1.9 % | 92.6 % | 90.84 % |
+| 3 | 141 | 57 % | 0.97 | 0.933 | 91.27 % | 82.8 % | 25.8 % | 2.0 % | 92.5 % | 90.62 % |
+| 4 | 192 | 57 % | 0.97 | 0.935 | 91.33 % | 83.6 % | 26.1 % | 1.9 % | 92.3 % | 90.49 % |
+
+: Table 7 — Learning loop (F) on Test, per round. "Coverage at 97 % target" is the share of Test messages S1 accepts when τ is set on Calibration for 97 % selective accuracy.
+
+**H4 is not supported.** After four rounds S1's accuracy (91.33 %) and its coverage at fixed accuracy (83.6 % vs 83.8 %) are back where they started, after fluctuations of a few tenths of a point, and the cascade's strict accuracy drifts down by 0.9 points. Temperature scaling did its job — T and τ stay within a narrow band as S1 is retrained, so the escalation rate stays near 25 % (H3's second clause) — but the loop does not teach S1 anything useful.
+
+**Why: informative cases are exactly the ones the LLM cannot label.** The selection rule keeps escalated messages that the LLM answered with trust *and* that are informative — the LLM disagreed with S1, or S1's margin was small. In round 1, 46 of the 52 selected messages were disagreements, and on disagreements the LLM is right only 48 % of the time (S1: 28 %); where the two agree, the label is right 81 % of the time but such cases are excluded as uninformative. More than half of the labels added to S1's training data are therefore wrong (52–57 % in every round), and 192 noisy examples — 3.4 % more data — cannot improve a model trained on 5,400 clean ones. The ground truth used for this diagnosis was read only after the fact, from the buffer; it played no role in selection.
+
+This is the trade-off at the heart of LLM-assisted active learning made concrete: the cases worth learning from are those on which the annotator is least reliable. Two consequences follow for the design. The disagreements should be routed to *humans*, whose labels can then be learned from (the human queue becomes the loop's labelling source); and an LLM label should only be trusted for training when an independent signal supports it — the fusion score of Section 4.5, self-consistency, or agreement with a second model. Experiment G (gold labels on the same selection) would bound what the loop could gain without label noise; it was not run within the time budget.
 
 # 7. Error analysis
 
@@ -378,7 +394,7 @@ Our research question asked whether such a cascade can match the accuracy of the
 
 - Escalating the 26 % least-confident messages pays off only with the right trust rule: believing the LLM (E) gives 92.8 % accuracy on decided messages but no gain once its 1.5 % deferrals count as errors (91.4 % vs 91.3 % for DistilBERT alone), whereas the **fusion rule**, chosen on Calibration, reaches **92.2 % with no deferral** (+0.9 points, p = 0.0015), at 94 % lower cost than the LLM alone. Random escalation is worse than none (90.8 %). (H1 partly, H2)
 - On the messages it receives, the LLM is no more accurate than DistilBERT (70.6 % vs 70.3 % on Test) but right on different ones — the complementarity the fusion rule exploits. Restricting it to DistilBERT's five candidates is what makes it competitive (83 % vs 67 % with all 77 intents for the same zero-shot model; 92 % after fine-tuning), and fine-tuning helped at 7B (+3.7 points on Calibration) but not at 3B.
-- _[TODO: one sentence answering the second half — S1 coverage at fixed accuracy and escalation rate from round 0 to round 4; LLM label noise of selected cases; F vs G if run. (H4, H5)]_
+- Selective LLM-assisted retraining did **not** reduce LLM usage: over four rounds S1's coverage at fixed accuracy stayed at 83.6–83.8 % and the escalation rate near 25 %, because 52–57 % of the selected LLM labels were wrong — the informative cases are precisely those the LLM labels unreliably. (H4 not supported; H5 not tested)
 - Calibration mattered less than expected: the 8-epoch DistilBERT was already close to calibrated (fitted temperature 0.99), while the 5-epoch model was under-confident and benefited clearly from temperature scaling. We keep temperature scaling as a cheap safeguard whose main value is keeping the escalation threshold meaningful as the model is retrained. (H3)
 
 Beyond the numbers, the project shows that the parts of a cascade that are easy to overlook — validating the LLM's output, letting the system refuse to answer, never counting refusals as successes, and keeping every threshold and prompt decision away from the test set — are what make its results trustworthy.
