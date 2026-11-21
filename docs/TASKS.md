@@ -43,20 +43,20 @@ Tasks marked **(stretch)** are only done if every P0 task is finished; **(cut)**
 ## Milestone 3 — Adaptive cascade (day 5, Mon 23 Nov; rounds run overnight)
 - [x] T3.1 (FR-A2) Buffer table + writes from the cascade.
 - [x] T3.2 (FR-A3) `select_cases()` + `test_selection` (gold never read in llm mode).
-- [~] T3.3 (FR-A1, A4..A6) `run_rounds()`; retrain from base checkpoint each round; recalibrate; per-round Test eval; `rounds.csv`. **Launch `run-rounds` the evening of day 5.** — implemented; not run yet
-- [~] T3.4 Charts 5–6. — implemented (`plots --run … --compare …` for F vs G); not run yet
+- [x] T3.3 (FR-A1, A4..A6) `run_rounds()`; retrain from base checkpoint each round; recalibrate; per-round Test eval; `rounds.csv`. **Launch `run-rounds` the evening of day 5.** — done: run `20261121-065047_final_run-rounds-llm`; H4 not supported, LLM label noise 52–57 % (D-019)
+- [x] T3.4 Charts 5–6. — charts 5–6 in the rounds folder; web app and deck slide read rounds.csv
 - [ ] T3.5 (FR-D4) Low-resource config run — **(stretch)**, first in line if the default loop shows no visible gain.
 - [ ] T3.7 (FR-A7, P1) Experiment G (gold labels) — **(stretch)**; can run in parallel with T3.3 overnight if the cache/compute allows.
 - [ ] T3.6 (FR-L4, P1) Self-consistency n = 3 — **(cut)**.
 - [ ] T3.8 (P2) Learned router / two-seed agreement — **(cut)**.
 
 ## Milestone 4 — Delivery (days 6–7, Tue 24 – Wed 25 Nov; presentation ≈ Thu 26 Nov)
-- [~] T4.1 Final runs with frozen configs (**1 seed**, stated in the report); fill result tables. — static done (T2.7); `run-rounds` next, after the candidate-model decision
-- [ ] T4.2 (FR-E4) Error analysis + chart 7; collect 5 good examples for slides (S1 easy, LLM rescue, LLM wrong, human deferral).
+- [x] T4.1 Final runs with frozen configs (**1 seed**, stated in the report); fill result tables. — done: final run-static `20261121-052323_final_run-static` + run-rounds (1 seed)
+- [x] T4.2 (FR-E4) Error analysis + chart 7; collect 5 good examples for slides (S1 easy, LLM rescue, LLM wrong, human deferral). — done: report §7 (confused pairs, rescues, mistakes, deferrals); examples in the web app and deck
 - [x] T4.3 (FR-UI1) Streamlit predict page (day 6). — `app/streamlit_app.py`; LLM toggle auto-disables if Ollama/model is unavailable
-- [~] T4.4 (FR-UI2) Streamlit dashboard tab from `results/` — results tab implemented (tables + charts from `results/`); needs real runs
-- [~] T4.5 README: setup, commands, results summary. — static results + model decisions in; loop results pending
-- [~] T4.6 Report (see `REPORT_OUTLINE.md`) — `report/report.md`: sections 1 (Introduction) and 4 (Method) drafted; rest outlined — write sections 1–5 in parallel from day 3; results on day 6–7.
+- [x] T4.4 (FR-UI2) Streamlit dashboard tab from `results/` — web app (app/web, `serve`) with results, rounds, laboratory; Streamlit kept as fallback
+- [x] T4.5 README: setup, commands, results summary. — README results, web app and desktop scripts
+- [x] T4.6 Report (see `REPORT_OUTLINE.md`) — report sections 1–9 + Appendix A complete, no TODO left; build with pandoc
 - [ ] T4.7 Slides + rehearsal (time it) — day 7.
 
 ## Suggested role split

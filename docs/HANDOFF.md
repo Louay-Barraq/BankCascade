@@ -22,11 +22,13 @@ Done on the desktop (decisions D-013 … D-017 in `docs/DECISIONS.md`):
 - **run-static done** → `results/20261120-193220_default_run-static`: A′ 0.913 · E 0.910 · E′ 0.966 (10.1 % to humans) · C 0.893 · B′ 0.834 · B 0.670; D = E (T ≈ 0.99). Summary in `README.md` → Results.
 - Tools added: `export-ft-data`, `llm.think` (thinking models), `scripts/run_logged.ps1` + `watch_log.ps1` (background runs with a read-only watcher — a clicked console window pauses a job on Windows), `scripts/probe_candidates.ps1`, `scripts/import_ft_model.ps1`, `scripts/probe.ps1`.
 
-In progress / next:
-1. **System 2 candidates** (running 21 Nov, `logs/candidates.log`): fine-tuned 7B, zero-shot qwen3.5:9b, gemma4:e4b, llama3.1:8b on the 375-item probe. Pre-set rule: replace qwen2.5:7b + prompt v2 only if escalated-set LLM accuracy **≥ 0.614**; if one does, rerun the LLM parts of `run-static` with it.
-2. **`run-rounds`** (learning loop, ~4 h): `.\scripts\run_logged.ps1 -Name rounds run-rounds --config config/desktop.yaml --set llm.concurrency=1 --set llm.timeout_s=120`.
-3. Then §14 steps 5–7 (report §6–7, deck slides 11–12, demo). Slide 10 is pinned to the reference probe (`BANKCASCADE_PROBE_RUN` in `build_deck.js`).
+Night of 21 Nov (autonomous run, details in `docs/GOAL.md`, D-018, D-019):
+- **System 2 = fine-tuned Qwen2.5-7B** (`bankcascade-qwen7b`, QLoRA on Kaggle; 0.621 on the escalated Calibration set — beat gemma4:e4b 0.589, qwen2.5 zero-shot 0.584, llama3.1:8b 0.555; qwen3.5:9b too slow on 6 GB). GGUF in `artifacts/models/llm/` (not in git) — copy it with the artifacts if another machine needs it.
+- **Fusion trust rule** (`trust_rule: fusion`, w = 0.5): final Test **0.922 vs 0.913 for DistilBERT alone, 0 % deferred, McNemar p = 0.0015**. Pre-specified E: 0.914 (n.s.).
+- **Learning loop: no gain** (LLM label noise 52–57 %), reported honestly (D-019).
+- Final runs: `results/20261121-052323_final_run-static`, `results/20261121-065047_final_run-rounds-llm`. Report complete (no TODO), README/TASKS updated, **web app** `python -m cascade.cli serve --config config/final.yaml` (live) or `--no-live`, **deck** rebuilt (29 slides: carousel, camera zoom, dividers, progressive results; notes ≈ 10:24).
 
+Next (team): open the deck in PowerPoint and check every Morph transition (automation could not open PowerPoint in this session — layout was checked with a python-pptx renderer); set speaker names (« Prénom A · Prénom B »); rehearse with a timer; build the report PDF (`pandoc report/report.md --citeproc -o report.pdf` from `report/`); decide whether to run Experiment G (gold labels, ~4 h) for H5.
 ---
 
 ## 1. The user and how they want to work
