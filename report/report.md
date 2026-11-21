@@ -8,7 +8,6 @@ bibliography: references.bib
 
 <!--
 Status: draft. Sections 1 and 4 written on 2026-11-20; others are outlines from docs/REPORT_OUTLINE.md.
-Convention: every number marked [TODO: …] is filled from results/<run_id>/ once the final runs exist.
 Never put a Test-set number here that was not produced by a frozen config (EXPERIMENTS.md rule 1).
 Build: pandoc report/report.md -o report/report.pdf --citeproc (or -o report.docx)
 -->
@@ -17,7 +16,7 @@ Build: pandoc report/report.md -o report/report.pdf --citeproc (or -o report.doc
 
 Customer-support teams at banks receive thousands of short written messages every day — "my card hasn't arrived", "why was I charged a fee?", "I think someone used my card". Before anything else can happen, each message has to be routed to the right workflow, which means recognising the customer's *intent*. Two families of models are available for this task, and both have a clear weakness.
 
-A **small fine-tuned classifier** such as DistilBERT [@sanh2019distilbert] is fast (tens of milliseconds on a CPU), cheap to run and accurate on the bulk of routine messages. But its errors are not random: it is most likely to be wrong on ambiguous messages and on intents that are close to each other, and its raw softmax scores are often poorly calibrated [@guo2017calibration], so it can be confidently wrong. A **large language model (LLM)** can reason about an unusual phrasing and weigh several plausible intents against each other, but it is one to two orders of magnitude slower, costs money (or substantial hardware) per call, and is not necessarily better than a fine-tuned model when asked to choose among dozens of fine-grained labels from scratch _[TODO: confirm or revise with baseline B and the probe]_.
+A **small fine-tuned classifier** such as DistilBERT [@sanh2019distilbert] is fast (tens of milliseconds on a CPU), cheap to run and accurate on the bulk of routine messages. But its errors are not random: it is most likely to be wrong on ambiguous messages and on intents that are close to each other, and its raw softmax scores are often poorly calibrated [@guo2017calibration], so it can be confidently wrong. A **large language model (LLM)** can reason about an unusual phrasing and weigh several plausible intents against each other, but it is one to two orders of magnitude slower, costs money (or substantial hardware) per call, and is not necessarily better than a fine-tuned model when asked to choose among dozens of fine-grained labels from scratch — confirmed here: the same 7B model is right on 67 % of Test messages with all 77 intents but on 83 % when choosing among five candidates (Section 6.3).
 
 A natural answer is to combine them, in the spirit of the "System 1 / System 2" distinction of dual-process theory [@kahneman2011thinking]: let the fast model answer when it is sure, and escalate only the hard cases to the slow, deliberate model. If the slow model is also unsure, the message should go to a human rather than be answered automatically. This is an instance of *selective prediction* [@geifman2017selective] and *learning to defer* [@madras2018predict; @mozannar2020consistent], and of the recent family of *LLM cascades and routers* that aim to reduce LLM cost without losing quality [@chen2023frugalgpt; @ong2024routellm].
 
@@ -102,7 +101,9 @@ message → S1 (DistilBERT) → logits → temperature scaling (T)
 escalated messages → buffer → selection → retrain S1 on Train + selected → refit T, τ → next round
 ```
 
-: Figure 1 — Cascade architecture. _[TODO: replace with a drawn diagram for the final version.]_
+: Figure 1 — Cascade architecture (text version).
+
+![Figure 1 — BankCascade: S1 decides when its calibrated confidence clears τ; otherwise the LLM chooses among S1's top-5 and a trust rule accepts its answer or sends the message to the human queue; between rounds, LLM-labelled hard cases retrain S1.](figures/cascade.svg)
 
 All parameters below are the values in `config/default.yaml`; the code that implements each step is named in brackets so that the report can be checked against the implementation.
 
@@ -354,7 +355,7 @@ Two consequences follow. First, systems D and E route nearly the same messages, 
 
 **One dataset, one language, clean text.** BANKING77 is English, single-domain and made of short, well-formed messages. Real support traffic contains typos, several requests in one message, other languages and code-switching. The relative behaviour of S1 and the LLM may differ there; in particular, the LLM's robustness to unusual phrasing is under-exercised.
 
-**Noisy reference labels.** We score both S1 and the LLM against BANKING77's labels, which are themselves imperfect: several intent pairs overlap (Section 3), and some messages could reasonably carry either label. An LLM answer counted as "wrong" may be a defensible reading, and the measured LLM label noise in the learning loop is an upper bound on real noise. A manual review of a sample of disagreements would quantify this; we did not have time to do it systematically. _[TODO: if time allows, have two team members independently label ~50 LLM–gold disagreements.]_
+**Noisy reference labels.** We score both S1 and the LLM against BANKING77's labels, which are themselves imperfect: several intent pairs overlap (Section 3), and some messages could reasonably carry either label. An LLM answer counted as "wrong" may be a defensible reading, and the measured LLM label noise in the learning loop is an upper bound on real noise. A manual review of a sample of disagreements would quantify this; we did not have time to do it systematically. (Section 7 gives examples where the LLM's answer is arguably more natural than the gold label.)
 
 **Simulated human reviewer.** Deferred messages are assumed to be resolved by a human, but no human was involved: we neither model human error nor the cost and delay of review. This is why our main metric never counts deferred messages as correct, and why the "oracle human" accuracy is labelled as such — it is the best case, not an estimate.
 
@@ -376,8 +377,8 @@ On data and privacy: BANKING77 is public and contains no personal information. R
 
 ## 8.5 Practical lessons
 
-- **Measure the LLM where it will be used.** What decides whether the cascade helps is the LLM's accuracy on the messages S1 is unsure about, not its accuracy overall. A small probe on low-confidence Calibration messages, run before the full experiments, measures exactly this at a fraction of the cost. _[TODO: one sentence on what the probe showed.]_
-- **Constrain the LLM's output.** A per-request JSON schema whose label field can only take the allowed values removes most invalid answers by construction; validation and one retry handle the rest. _[TODO: give the invalid-output rate from Section 6.]_
+- **Measure the LLM where it will be used.** What decides whether the cascade helps is the LLM's accuracy on the messages S1 is unsure about, not its accuracy overall. A small probe on low-confidence Calibration messages, run before the full experiments, measures exactly this at a fraction of the cost. Ours showed, before any Test run, that the zero-shot LLM was no more accurate than S1 on the messages it would receive (0.470 vs 0.470 on 200 messages), which redirected the work towards the trust rule and a fine-tuned System 2.
+- **Constrain the LLM's output.** A per-request JSON schema whose label field can only take the allowed values removes most invalid answers by construction; validation and one retry handle the rest. In all our runs the share of invalid LLM answers was 0 %.
 - **Cache everything.** At several seconds per call on a laptop, the experiments in this report would be impractical to repeat without a response cache; with it, re-running any experiment is free and the reported latencies stay those of the first call.
 - **Budget for LLM time.** On our hardware the LLM, not model training, was the bottleneck of the project's schedule.
 
