@@ -38,7 +38,7 @@ We test five hypotheses (Table 1).
 | H1 | The cascade's accuracy on automatically decided messages is at least that of the small model alone, with ≤ 30 % of messages escalated. | System A′ vs E |
 | H2 | Confidence-based escalation beats random escalation at the same escalation rate. | C vs D/E |
 | H3 | Temperature scaling substantially lowers calibration error (ECE) and keeps the threshold stable across rounds; it is not expected to change accuracy much. | ECE before/after; τ per round |
-<!-- TODO(team): the 8-epoch S1 is already near-calibrated (T≈0.99, ECE 0.025→0.023; D-009). Decide whether to reword H3 or report the 5- vs 8-epoch contrast. -->
+<!-- H3 is kept as pre-registered; Section 6.1 reports the 5- vs 8-epoch contrast (D-009, D-015). -->
 | H4 | After several retraining rounds, the small model's coverage at a fixed target accuracy increases. | Rounds 0–4 |
 | H5 | Training on LLM labels gives most of the gain of training on ground-truth labels. | F vs G (if completed) |
 
@@ -318,18 +318,21 @@ Section 6. -->
 
 ## 8.1 When does the cascade help?
 
-_[TODO — write after Section 6. Points to address, each tied to a number in Section 6:]_
+**Only when the second stage brings information the first lacks — and the trust rule uses it.** Escalation can only raise accuracy if, on the escalated messages, the LLM is right where S1 is wrong more often than the reverse. On Test the fine-tuned LLM and S1 are equally accurate on those messages (70.6 % vs 70.3 %) but right on different ones. A rule that simply believes the LLM (E) therefore trades 89 fixes for 87 breaks: no gain. The fusion rule keeps S1's answer when S1 is clearly more confident and otherwise lets the LLM's choice win; it fixes 51 messages and breaks 23, a significant +0.9 points with no deferral. The lesson generalises: in a cascade, *how* the second stage's answer is combined with the first stage's evidence matters as much as how good the second stage is — on Calibration, fusion gave almost the same accuracy with three different LLMs (0.904–0.907).
 
-- **Is escalation worth it (H1)?** Compare E with A′: how much accuracy on decided messages is gained, at what escalation and deferral rate, and what the cost and latency are relative to B. The cascade can only help if the LLM is more accurate than S1 *on the escalated messages* — report S1 accuracy on escalated vs LLM accuracy on escalated, which is the quantity the go/no-go probe measured.
-- **Does it matter which messages are escalated (H2)?** E vs C at the same escalation rate. If confidence-based escalation wins, the gain comes from sending the LLM the messages S1 actually gets wrong.
-- **Where does the LLM's strength come from?** B vs B′: if the LLM is clearly better with S1's top-5 than with all 77 intents, the two systems are complementary — S1 narrows the space, the LLM discriminates within it — rather than the LLM simply being the stronger classifier.
-- **What does deferral buy?** How much accuracy on decided messages rises because untrusted LLM answers go to humans, and how many messages that costs; how many deferrals are `none_of_these` (gold outside S1's top-5, or genuinely ambiguous).
+**Which messages are escalated matters (H2).** Random escalation of the same 26 % of traffic lowers accuracy below S1 alone (0.908): those messages are mostly easy, S1 already gets them right, and the LLM can only break them. Confidence-based routing concentrates the LLM on the messages S1 is likely to get wrong.
+
+**The LLM's strength comes largely from the candidate restriction.** The same zero-shot 7B model is right on 67.0 % of Test messages when it must choose among all 77 intents (B) but on 83.4 % when choosing among S1's five candidates (B′ in the zero-shot run of 20 Nov); fine-tuning then raises B′ to 92.3 %. S1 narrows the space; the LLM discriminates within it. The price is that a message whose intent is not in S1's top-5 can at best be refused (`none_of_these`), which is what all 46 deferrals of E are.
+
+**Deferral buys accuracy on what is automated, not overall accuracy.** Sending contested messages to humans raises accuracy on decided messages from 92.2 % (fusion) to 94.4 % (fusion, 4.1 % deferred) or 95.8 % (agreement, 7.7 % deferred), but each deferred message is one more for a human; under the strict metric deferral always costs. The deferred messages are genuinely contested — under the agreement rule S1 was right on 87 of them and the LLM on 89.
+
+**Cost and speed are where the cascade wins without ambiguity.** Three quarters of the traffic never reaches the LLM; the cascade costs ≈ $0.016 per 1,000 messages and answers in 0.8 s on average, against 2.9 s for the fine-tuned LLM alone and 12.8 s for the 77-label LLM.
 
 ## 8.2 The role of calibration
 
 Calibration turned out to matter less than we expected. Our hypothesis H3 followed the common finding that modern networks are over-confident [@guo2017calibration]. With 5 training epochs our DistilBERT was in fact *under*-confident (fitted temperature T = 0.78), and temperature scaling reduced its calibration error on the Calibration split from 0.068 to 0.017. After training for 8 epochs — chosen because the dev loss was still falling, not for calibration — the model was already close to calibrated (T = 0.99; ECE 0.025 before and 0.023 after scaling), and the calibrated and raw thresholds for a 25 % escalation rate were almost identical (0.936 vs 0.933). This agrees with the observation that fine-tuned pre-trained Transformers tend to be reasonably well calibrated in-domain [@desai2020calibration].
 
-Two consequences follow. First, systems D and E route nearly the same messages, so their comparison says little about the value of calibration *for this model*; the 5- versus 8-epoch contrast is more informative. Second, temperature scaling still earns its place in the design as a safeguard: it costs one scalar fitted on held-out data, it never changes predictions, and in the learning loop — where S1 is retrained on different data every round — it is what keeps the meaning of τ stable. _[TODO: confirm with the per-round T and τ in the rounds table, and with the ECE on Test in Section 6.1.]_
+Two consequences follow. First, systems D and E route nearly the same messages, so their comparison says little about the value of calibration *for this model*; the 5- versus 8-epoch contrast is more informative. Second, temperature scaling still earns its place in the design as a safeguard: it costs one scalar fitted on held-out data, it never changes predictions, and in the learning loop — where S1 is retrained on different data every round — it is what keeps the meaning of τ stable (the per-round temperatures and thresholds are reported in Section 6.4). On Test, ECE is 0.020 before and 0.022 after scaling: no improvement for this model.
 
 ## 8.3 Threats to validity
 
@@ -369,12 +372,12 @@ to what Section 6 supports, including a "no" if that is what the numbers say. --
 
 ## 9.1 Conclusion
 
-We built and evaluated a calibrated System 1 / System 2 cascade for classifying banking customer messages into 77 intents. A fine-tuned DistilBERT answers when its temperature-scaled confidence clears a threshold chosen on held-out data; otherwise an open-weight 7B LLM chooses among DistilBERT's five most likely intents through a schema-constrained JSON answer; answers that are invalid, low-confidence or `none_of_these` go to a human queue. Between rounds, escalated messages that the LLM labelled confidently and that DistilBERT found hard are added to its training data, and the model is retrained and recalibrated.
+We built and evaluated a calibrated System 1 / System 2 cascade for classifying banking customer messages into 77 intents. A fine-tuned DistilBERT answers when its temperature-scaled confidence clears a threshold chosen on held-out data; otherwise an open-weight 7B LLM — fine-tuned with QLoRA on the training messages — chooses among DistilBERT's five most likely intents through a schema-constrained JSON answer; a trust rule decides whether that answer is accepted or the message goes to a human queue. Between rounds, escalated messages that the LLM labelled confidently and that DistilBERT found hard are added to its training data, and the model is retrained and recalibrated.
 
 Our research question asked whether such a cascade can match the accuracy of the best single system while sending only a small share of messages to the LLM, and whether selective LLM-assisted retraining reduces LLM usage over time.
 
-- _[TODO: one sentence answering the first half — E vs A′ and B on accuracy (decided and deferred = wrong), at what escalation rate, deferral rate and cost saving. (H1, H2)]_
-- _[TODO: one sentence on the LLM — its accuracy on escalated messages vs S1's, and the B vs B′ gap, i.e. how much the candidate restriction matters.]_
+- Escalating the 26 % least-confident messages pays off only with the right trust rule: believing the LLM (E) gives 92.8 % accuracy on decided messages but no gain once its 1.5 % deferrals count as errors (91.4 % vs 91.3 % for DistilBERT alone), whereas the **fusion rule**, chosen on Calibration, reaches **92.2 % with no deferral** (+0.9 points, p = 0.0015), at 94 % lower cost than the LLM alone. Random escalation is worse than none (90.8 %). (H1 partly, H2)
+- On the messages it receives, the LLM is no more accurate than DistilBERT (70.6 % vs 70.3 % on Test) but right on different ones — the complementarity the fusion rule exploits. Restricting it to DistilBERT's five candidates is what makes it competitive (83 % vs 67 % with all 77 intents for the same zero-shot model; 92 % after fine-tuning), and fine-tuning helped at 7B (+3.7 points on Calibration) but not at 3B.
 - _[TODO: one sentence answering the second half — S1 coverage at fixed accuracy and escalation rate from round 0 to round 4; LLM label noise of selected cases; F vs G if run. (H4, H5)]_
 - Calibration mattered less than expected: the 8-epoch DistilBERT was already close to calibrated (fitted temperature 0.99), while the 5-epoch model was under-confident and benefited clearly from temperature scaling. We keep temperature scaling as a cheap safeguard whose main value is keeping the escalation threshold meaningful as the model is retrained. (H3)
 
@@ -390,7 +393,7 @@ Several extensions were planned but descoped to fit a one-week schedule, and oth
 - **Real distribution shift.** Evaluating the learning loop on traffic that changes over time — new products, new phrasings, a different bank — would test whether it adapts, which our same-distribution Stream cannot show.
 - **A real human in the loop.** Replacing the simulated reviewer with annotators would measure review cost and human error, and would allow correcting the LLM's labels before they are used for retraining.
 - **Multilingual and dialectal messages.** Customer messages in Tunisia can mix Tunisian Arabic (often written in Latin script), French and English. Extending the cascade to such data would require an intent-labelled corpus — existing Tunisian resources such as TSAC are labelled for sentiment, not intent — and would test whether the LLM's broader language coverage makes escalation more valuable than it is on clean English text.
-- **Stronger or cheaper System 2.** Comparing LLMs of different sizes, including hosted APIs, would show how the cascade's accuracy–cost trade-off moves with the quality of the second stage, and at what point an LLM is good enough that escalating more becomes worthwhile.
+- **Stronger or cheaper System 2.** We compared five LLMs of 3–9 B parameters on Calibration (Section 6.2); hosted APIs and larger models would show how far the accuracy–cost trade-off moves, and whether a stronger second stage changes the finding that the trust rule matters more than the model. Fine-tuning targets should also keep a free-text rationale, so that explanations survive fine-tuning (Section 7).
 - **Variance across seeds.** Repeating the main experiments with several training seeds would turn our point estimates into intervals and settle the smaller differences.
 
 # References
