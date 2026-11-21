@@ -35,7 +35,11 @@ from cascade.uncertainty.calibration import reliability_bins
 from cascade.uncertainty.features import compute_features
 from cascade.utils import create_run_dir, get_logger
 
-OTHER_TRUST_RULE = {"self_confidence": "agreement", "agreement": "self_confidence"}
+OTHER_TRUST_RULE = {
+    "self_confidence": "agreement",
+    "agreement": "self_confidence",
+    "fusion": "agreement",
+}
 
 log = get_logger(__name__)
 
@@ -167,22 +171,23 @@ def run_static(cfg: Config) -> Path:
             logits_test[idx],
             all_esc,
         )
-        run(
-            "B LLM-only (full labels)",
-            Cascade(
-                None,
-                cal.temperature,
-                router,
-                s2,
-                cfg.llm.top_k,
-                llm_mode="full",
-                concurrency=cfg.llm.concurrency,
-            ),
-            sub,
-            logits_test[idx],
-            all_esc,
-            uses_s1=False,  # full-label prompt needs no S1 pass → no S1 latency
-        )
+        if cfg.eval.run_llm_only_full:  # False: B is taken from an earlier run (D-018)
+            run(
+                "B LLM-only (full labels)",
+                Cascade(
+                    None,
+                    cal.temperature,
+                    router,
+                    s2,
+                    cfg.llm.top_k,
+                    llm_mode="full",
+                    concurrency=cfg.llm.concurrency,
+                ),
+                sub,
+                logits_test[idx],
+                all_esc,
+                uses_s1=False,  # full-label prompt needs no S1 pass → no S1 latency
+            )
 
     # ---- E calibrated cascade, D raw cascade, C random escalation ----
     m_e = run(
@@ -221,6 +226,34 @@ def run_static(cfg: Config) -> Path:
         test,
         logits_test,
     )
+    # E'', E''' - fusion trust rule (D-018): same cached LLM answers, no extra calls.
+    if cfg.eval.fusion_variants:
+        variants: list[tuple[str, float | None]] = [("E'' Calibrated cascade (fusion rule)", None)]
+        if cfg.eval.fusion_budget_min_score is not None:
+            variants.append(
+                ("E''' Calibrated cascade (fusion + 5 % budget)", cfg.eval.fusion_budget_min_score)
+            )
+        for name, min_score in variants:
+            s2_f = System2(
+                cfg.llm.model_copy(update={"trust_rule": "fusion", "fusion_min_score": min_score}),
+                s2.client,
+                labels,
+                Path(cfg.paths.artifacts_dir) / "llm_cache",
+                cfg.seed,
+            )
+            run(
+                name,
+                Cascade(
+                    None,
+                    cal.temperature,
+                    router,
+                    s2_f,
+                    cfg.llm.top_k,
+                    concurrency=cfg.llm.concurrency,
+                ),
+                test,
+                logits_test,
+            )
     rng = np.random.default_rng(cfg.seed)
     n_esc = int(round(m_e["escalation_rate"] * len(test)))
     mask = np.zeros(len(test), dtype=bool)
@@ -241,7 +274,7 @@ def run_static(cfg: Config) -> Path:
                 "A' DistilBERT [B subsample]", logits_test[idx], sub["label"].to_numpy(), s1_lat
             )
         )
-        for name in [n for n in frames if n.startswith(("E ", "E' "))]:
+        for name in [n for n in frames if n.startswith("E")]:
             f = frames[name]
             m = cascade_metrics(f[f["id"].isin(ids)].reset_index(drop=True))
             rows.append(m | {"system": f"{name} [B subsample]"})

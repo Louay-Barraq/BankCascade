@@ -88,6 +88,9 @@ eval:
   tau_grid_points: 101
   run_llm_only: true        # baselines B (full-label) and B' (candidates) on Test — slow
   llm_only_max_items: 770   # D-017: B/B' on a stratified 10-per-intent Test subsample (cascades also reported on it)
+  run_llm_only_full: true   # baseline B (77 labels, slow); false = keep B from an earlier run (D-018)
+  fusion_variants: true     # also report E'' (fusion rule) and E''' (fusion + deferral budget), D-018
+  fusion_budget_min_score: null  # E''' threshold, chosen on Calibration (probe: fusion_5pct.min_score)
 
 finetune:                   # export-ft-data: QLoRA data for the System 2 LLM (D-016), Train only
   none_rate: 0.10           # share of records where gold is left out → target none_of_these

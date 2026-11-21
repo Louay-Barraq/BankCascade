@@ -118,6 +118,9 @@ class EvalConfig(_Strict):
     tau_grid_points: int = 101
     run_llm_only: bool = True
     llm_only_max_items: int | None = None
+    run_llm_only_full: bool = True  # baseline B (77 labels); False keeps B from an earlier run
+    fusion_variants: bool = True  # run-static also reports E'' (fusion) and E''' (fusion+budget)
+    fusion_budget_min_score: float | None = None  # E''': fusion_min_score chosen on Calibration
 
 
 class FinetuneConfig(_Strict):
