@@ -97,6 +97,15 @@ pres.defineSlideMaster({
   slideNumber: { x: 12.25, y: 6.92, w: 0.5, h: 0.32, fontFace: FONT, fontSize: 11, color: C.muted, align: "right" },
 });
 pres.defineSlideMaster({ title: "BC_DARK", background: { color: C.navy }, objects: [] });
+pres.defineSlideMaster({ // section dividers: like BC_CONTENT, without the title placeholder
+  title: "BC_DIVIDER",
+  background: { color: C.canvas },
+  objects: [
+    { image: { x: M, y: 6.9, w: 0.36, h: 0.36, data: "image/svg+xml;base64," + fs.readFileSync(path.join(ROOT, "design/logo-mark.svg")).toString("base64") } },
+    { text: { text: "BankCascade", options: { x: M + 0.5, y: 6.9, w: 2, h: 0.36, fontFace: FONT, fontSize: 11, color: C.muted, bold: true, margin: 0, valign: "middle" } } },
+  ],
+  slideNumber: { x: 12.25, y: 6.92, w: 0.5, h: 0.32, fontFace: FONT, fontSize: 11, color: C.muted, align: "right" },
+});
 
 // ---- element helpers (each returns a draw(slide, dx, dy) function) ----
 const el = (draw, flags = {}) => Object.assign({ draw }, flags);
@@ -153,6 +162,27 @@ function check(ok) { // ✓ / ✗ / ~ glyph as text with design colours
   const map = { y: ["✓", C.tealStrong], n: ["✗", C.muted], m: ["~", C.llmText] };
   const [g, col] = map[ok];
   return { text: g, options: { color: col, bold: true, fontSize: 18, align: "center" } };
+}
+
+// Section divider (pattern from the Analyse Numérique deck): the route nodes are the fixed hero
+// anchor — same place as on the title slide and on every divider — while only the part changes.
+function divider(num, title, speaker, note) {
+  return {
+    layout: "BC_DIVIDER", notes: note,
+    els: [
+      text(`PARTIE ${num}`, { x: M, y: 2.2, w: 7.5, h: 0.45, fontSize: 16, bold: true, color: C.tealStrong, charSpacing: 2, objectName: "!!kicker" }),
+      text(title, { x: M, y: 2.7, w: 8.3, h: 2.0, fontSize: 48, bold: true, color: C.text, valign: "top", objectName: "!!hero" }),
+      text([{ text: "Présenté par ", options: { color: C.muted } }, { text: speaker, options: { bold: true, color: C.text2 } }],
+        { x: M, y: 4.85, w: 7, h: 0.4, fontSize: 16, objectName: "!!speaker" }),
+      ...ROUTES.flatMap((r, i) => {
+        const x = 9.35 + i * 1.15, y = 2.65 + i * 0.75, sz = 0.9;
+        return [
+          shape(pres.ShapeType.roundRect, { x, y, w: sz, h: sz, rectRadius: 0.22, fill: { color: r.color }, line: { type: "none" }, objectName: `!!node-${r.key}` }),
+          image(icon(r.icon, "FFFFFF"), { x: x + 0.22, y: y + 0.22, w: sz - 0.44, h: sz - 0.44, objectName: `!!icon-${r.key}` }),
+        ];
+      }),
+    ],
+  };
 }
 
 // =====================================================================================
@@ -228,6 +258,8 @@ slides.push({
     { x: M, y: 4.85, w: 12.13, h: 1.5, margin: pad(14, 18), valign: "middle", fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!question" }, { enter: "right" }),
   ],
 });
+
+slides.push(divider("03", "Choix du sujet et état de l'art", "Prénom B", "[B · 0:03] (Passage de parole.) Pourquoi ce sujet, et comment il a été abordé avant nous."));
 
 // 4 — Choix du sujet [B]
 slides.push({
@@ -311,6 +343,8 @@ slides.push({
     { x: M, y: 4.5, w: 12.13, h: 1.5, margin: pad(14, 22), valign: "middle", fill: { color: C.tealTint }, line: { color: C.tealTint }, objectName: "!!angle" }, { enter: "right" }),
   ],
 });
+
+slides.push(divider("05", "Étude comparative et notre solution", "Prénom A", "[A · 0:03] (Passage de parole.) Comparons les approches, puis voyons notre solution."));
 
 // 6 — Étude comparative [A]
 const CRIT = ["Coût", "Latence", "Sait s'abstenir", "Sans données d'expert", "Décision expliquée", "S'améliore"];
@@ -476,6 +510,8 @@ slides.push({
   ],
 });
 
+slides.push(divider("06", "Partie expérimentale", "Prénom A", "[A · 0:03] Place aux expériences."));
+
 // 8 — Protocole [A]
 const SPLITS = [["Entraînement", 6001, C.s1], ["Calibration", 1500, C.teal], ["Flux (4 tours)", 2502, C.llm]];
 slides.push({
@@ -595,6 +631,8 @@ slides.push({
     { x: M, y: 1.95, w: 12.13, h: 4.4, fill: { color: C.subtle }, line: { color: C.borderStrong, dashType: "dash" }, align: "center", valign: "middle", objectName: "!!rounds" }, { enter: "right" }),
   ],
 });
+
+slides.push(divider("07", "Conclusion et perspectives", "Prénom B", "[B · 0:03] (Passage de parole.) Ce que nous retenons, et la suite."));
 
 // 13 — Forces et limites [B]
 const PROS = ["La majorité des messages traités vite et presque gratuitement", "Sait s'abstenir : rien n'est forcé quand personne n'est sûr", "Chaque décision est expliquée : qui, avec quelle confiance, pourquoi", "Protocole sans fuite, réglages hors du test"];
