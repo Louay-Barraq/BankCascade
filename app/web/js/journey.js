@@ -253,7 +253,10 @@ export function renderJourney(root, state) {
     pulse(svg, "n-g2");
     llmPanel.append(h("div", { class: "rules" }, Object.entries(RULES).map(([k, v]) =>
       h("div", { class: `rule${k === rule ? " active" : ""}` }, h("b", {}, v.fr), rules[k].label ? h("span", { class: "mono" }, rules[k].label) : h("span", {}, "→ conseiller")))));
-    caption.innerHTML = `Règle « ${RULES[rule].fr} » : ${final.route === "llm" ? `réponse acceptée (<b class="mono">${final.label}</b>).` : "réponse rejetée, transmis à un conseiller."}`;
+    const keptS1 = rule === "fusion" && final.label && final.label === tr.s1.label && tr.llm.label && tr.llm.label !== tr.s1.label;
+    caption.innerHTML = `Règle « ${RULES[rule].fr} » : ${final.route !== "llm" ? "réponse rejetée, transmis à un conseiller."
+      : keptS1 ? `le modèle rapide, nettement plus sûr de sa réponse, la garde (<b class="mono">${final.label}</b>).`
+      : `réponse du LLM acceptée (<b class="mono">${final.label}</b>).`}`;
     await wait(700); if (!alive()) return;
     if (final.route === "llm") { svg.querySelector("#n-hum").classList.add("dim"); await go2("e5", amber); pulse(svg, "n-ok"); }
     else { svg.querySelector("#n-ok").classList.add("dim"); await go2("e6", red); pulse(svg, "n-hum"); document.querySelector(".mini-pipeline .dot.human").classList.add("on"); }
