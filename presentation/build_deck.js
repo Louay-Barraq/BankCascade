@@ -691,9 +691,9 @@ const ROUNDS = (() => {
   return lines.slice(1).map((ln) => Object.fromEntries(ln.split(",").map((v, i) => [head[i], Number(v)])));
 })();
 slides.push({
-  layout: "BC_CONTENT", title: "La boucle d'apprentissage, tour après tour",
+  layout: "BC_CONTENT", title: "La boucle d'apprentissage : pas de gain, et pourquoi",
   notes: ROUNDS && ROUNDS.length > 1
-    ? `[A · 0:30] Après chaque tour, les cas difficiles étiquetés par le LLM réentraînent le modèle rapide, et τ est recalibré. Du tour 0 au tour ${ROUNDS.length - 1}, la précision du modèle rapide passe de ${pct(ROUNDS[0].s1_accuracy)} à ${pct(ROUNDS[ROUNDS.length - 1].s1_accuracy)}, et la part qu'il peut garder à précision fixe de ${pct(ROUNDS[0].s1_coverage_at_target_acc, 0)} à ${pct(ROUNDS[ROUNDS.length - 1].s1_coverage_at_target_acc, 0)}. ${ROUNDS[ROUNDS.length - 1].selected_cum} cas ont été ajoutés, avec ${pct(ROUNDS[ROUNDS.length - 1].llm_label_noise, 0)} d'étiquettes fausses.`
+    ? `[A · 0:30] Après chaque tour, les cas difficiles étiquetés par le LLM réentraînent le modèle rapide, et τ est recalibré. Du tour 0 au tour ${ROUNDS.length - 1}, la précision du modèle rapide est de ${pct(ROUNDS[0].s1_accuracy)} au départ et de ${pct(ROUNDS[ROUNDS.length - 1].s1_accuracy)} à la fin ; la part qu'il garde à précision fixe, de ${pct(ROUNDS[0].s1_coverage_at_target_acc, 0)} puis ${pct(ROUNDS[ROUNDS.length - 1].s1_coverage_at_target_acc, 0)}. ${ROUNDS[ROUNDS.length - 1].selected_cum} cas ont été ajoutés, mais ${pct(ROUNDS[ROUNDS.length - 1].llm_label_noise, 0)} de leurs étiquettes sont fausses : les cas « informatifs » sont justement ceux où le LLM et le modèle rapide ne sont pas d'accord, et là le LLM se trompe une fois sur deux. Résultat honnête : la boucle n'améliore pas le modèle rapide. Il faudrait apprendre des conseillers sur ces désaccords.`
     : "[A · 0:30] À compléter après run-rounds : part des messages traités par le modèle rapide, par le LLM et par un humain, du tour 0 au tour 4.",
   els: [
     ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1", "llm", "hum"]),
