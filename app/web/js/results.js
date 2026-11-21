@@ -83,10 +83,29 @@ export function renderResults(root, state) {
 
   // rounds
   if (R.rounds && R.rounds.length) {
-    const keys = Object.keys(R.rounds[0]);
-    root.append(h("div", { class: "card", style: "margin-top:var(--space-6)" }, h("h3", {}, "Apprentissage actif assisté par LLM — par round"),
-      h("table", { class: "cmp" }, h("thead", {}, h("tr", {}, keys.map((k) => h("th", {}, k)))),
-        h("tbody", {}, R.rounds.map((r) => h("tr", {}, keys.map((k) => h("td", { class: typeof r[k] === "number" ? "n" : "" }, typeof r[k] === "number" && r[k] <= 1 && r[k] >= 0 && !Number.isInteger(r[k]) ? pct(r[k]) : r[k]))))))));
+    const last = R.rounds[R.rounds.length - 1], first = R.rounds[0];
+    const rows = R.rounds.map((r) => {
+      const human = r.deferral_rate, llm = Math.max(0, r.escalation_rate - human), s1 = r.s1_coverage;
+      return h("div", { style: "display:grid;grid-template-columns:80px 1fr 230px;gap:var(--space-3);align-items:center;margin-bottom:var(--space-2)" },
+        h("b", {}, `Tour ${r.round}`),
+        h("div", { class: "routebar", style: "margin:0" },
+          h("div", { style: `flex-basis:${s1 * 100}%;background:${css("--route-s1")}` }, pct(s1, 0)),
+          h("div", { style: `flex-basis:${llm * 100}%;background:${css("--route-llm")}` }, llm > 0.06 ? pct(llm, 0) : ""),
+          h("div", { style: `flex-basis:${human * 100}%;background:${css("--route-human")}` }, human > 0.04 ? pct(human, 0) : "")),
+        h("span", { class: "tabular", style: "font:var(--text-small)" }, h("b", {}, pct(r.cascade_accuracy_deferred_wrong)), ` cascade · S1 ${pct(r.s1_accuracy)}`));
+    });
+    const keys = ["round", "train_size", "selected_cum", "llm_label_noise", "tau", "s1_accuracy", "s1_coverage_at_target_acc", "escalation_rate", "deferral_rate", "cascade_accuracy_decided", "cascade_accuracy_deferred_wrong"];
+    const KFR = { round: "Tour", train_size: "Exemples d'entraînement", selected_cum: "Cas ajoutés", llm_label_noise: "Étiquettes LLM fausses", tau: "τ", s1_accuracy: "Précision S1", s1_coverage_at_target_acc: "Couverture S1 à précision fixe", escalation_rate: "Escaladé", deferral_rate: "Conseiller", cascade_accuracy_decided: "Précision (décidés)", cascade_accuracy_deferred_wrong: "Précision (transmis = erreur)" };
+    root.append(h("div", { class: "grid grid-4", style: "margin-top:var(--space-6)" },
+      metricTile("Précision du modèle rapide", pct(last.s1_accuracy), `tour 0 : ${pct(first.s1_accuracy)}`, last.s1_accuracy > first.s1_accuracy),
+      metricTile("Couverture à précision fixe", pct(last.s1_coverage_at_target_acc), `tour 0 : ${pct(first.s1_coverage_at_target_acc)}`, last.s1_coverage_at_target_acc > first.s1_coverage_at_target_acc),
+      metricTile("Cas ajoutés par le LLM", String(last.selected_cum), `${pct(last.llm_label_noise, 0)} d'étiquettes fausses`),
+      metricTile("Cascade (transmis = erreur)", pct(last.cascade_accuracy_deferred_wrong), `tour 0 : ${pct(first.cascade_accuracy_deferred_wrong)}`, last.cascade_accuracy_deferred_wrong > first.cascade_accuracy_deferred_wrong)));
+    root.append(h("div", { class: "card", style: "margin-top:var(--space-6)" }, h("h3", {}, "Apprentissage actif assisté par LLM — qui décide, tour après tour"), ...rows,
+      h("div", { class: "legend-inline" }, ...[["--route-s1", "Modèle rapide"], ["--route-llm", "LLM"], ["--route-human", "Conseiller"]].map(([v, l]) => h("span", {}, h("i", { style: `background:${css(v)}` }), l))),
+      h("details", { style: "margin-top:var(--space-4)" }, h("summary", { class: "muted", style: "cursor:pointer;font:var(--text-small)" }, "Tableau détaillé"),
+        h("div", { style: "overflow-x:auto" }, h("table", { class: "cmp" }, h("thead", {}, h("tr", {}, keys.map((k) => h("th", { class: "n" }, KFR[k])))),
+          h("tbody", {}, R.rounds.map((r) => h("tr", {}, keys.map((k) => h("td", { class: "n" }, typeof r[k] === "number" && r[k] <= 1 && !Number.isInteger(r[k]) ? pct(r[k]) : r[k]))))))))));
   } else {
     root.append(h("div", { class: "callout", style: "margin-top:var(--space-6)" }, h("b", { class: "label" }, "Boucle d'apprentissage"), "Les rounds (apprentissage actif assisté par LLM) ne sont pas encore exportés."));
   }
