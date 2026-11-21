@@ -2,6 +2,18 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "web-static",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "cascade.cli", "serve", "--no-live", "--port", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "web-live",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "cascade.cli", "serve", "--config", "config/final.yaml", "--port", "8001"],
+      "port": 8001
+    },
+    {
       "name": "streamlit",
       "runtimeExecutable": ".venv/bin/streamlit",
       "runtimeArgs": [

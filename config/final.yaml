@@ -1,0 +1,16 @@
+# Final setup (D-018), partial override on default.yaml. Desktop speed settings included.
+# System 2 = the QLoRA fine-tuned Qwen2.5-7B (bankcascade-qwen7b, prompt ft1: v2 descriptions,
+# no examples) — the only System 2 that passed the pre-set rule (escalated-set accuracy 0.621
+# >= 0.614). All values below were fixed on Calibration; Test is only reported.
+run_name: final
+llm:
+  model: bankcascade-qwen7b
+  prompt_version: ft1
+  few_shot_examples_per_label: 0
+  concurrency: 1
+  timeout_s: 120
+s1:
+  eval_batch_size: 512
+eval:
+  run_llm_only_full: false        # B (77 labels) kept from run 20261120-193220 (zero-shot 7B, 0.670)
+  fusion_budget_min_score: 0.7429  # E''': fusion threshold for 5 % deferral on Calibration (FT 7B probe)

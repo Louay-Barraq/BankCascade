@@ -166,6 +166,35 @@ def export_ft_data(config: ConfigOpt = DEFAULT_CONFIG, set_: SetOpt = None) -> N
     log.info("Fine-tuning data in %s: %s", out, summary)
 
 
+@app.command("export-web-data")
+def export_web_data_cmd(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    set_: SetOpt = None,
+    run: Annotated[str | None, typer.Option(help="run-static folder (default: latest)")] = None,
+) -> None:
+    """Write app/web/data/*.json from results/ for the web app (read-only)."""
+    from pathlib import Path
+
+    from cascade.web.export import export_web_data
+
+    cfg = _setup(config, set_)
+    export_web_data(cfg, Path(run) if run else None)
+
+
+@app.command("serve")
+def serve_cmd(
+    config: ConfigOpt = DEFAULT_CONFIG,
+    set_: SetOpt = None,
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1")] = 8000,
+    live: Annotated[bool, typer.Option(help="Load S1 + LLM for live classification")] = True,
+) -> None:
+    """Serve the web app (app/web) with a live /api/classify endpoint."""
+    from cascade.web.server import serve
+
+    cfg = _setup(config, set_)
+    serve(cfg, port=port, live=live)
+
+
 @app.command("run-static")
 def run_static(config: ConfigOpt = DEFAULT_CONFIG, set_: SetOpt = None) -> None:
     """Run baselines A, A', B, B', C, D, E on Test (thresholds from Calibration)."""

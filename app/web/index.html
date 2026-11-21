@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BankCascade — parcours d'un message</title>
+  <link rel="icon" href="../../design/logo-mark.svg">
+  <link rel="stylesheet" href="../../design/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#parcours" aria-label="BankCascade — accueil">
+      <img src="../../design/logo-mark.svg" alt="" width="28" height="28">
+      <span>BankCascade</span>
+    </a>
+    <nav class="tabs" aria-label="Pages">
+      <a href="#parcours" data-page="parcours">Parcours d'un message</a>
+      <a href="#resultats" data-page="resultats">Résultats</a>
+      <a href="#labo" data-page="labo">Laboratoire</a>
+      <a href="#methode" data-page="methode">Méthode</a>
+    </nav>
+    <div class="mini-pipeline" aria-hidden="true">
+      <span class="dot s1"></span><span class="link"></span><span class="dot llm"></span><span class="link"></span><span class="dot human"></span>
+    </div>
+  </header>
+
+  <main id="app">
+    <section id="page-parcours" class="page" hidden></section>
+    <section id="page-resultats" class="page" hidden></section>
+    <section id="page-labo" class="page" hidden></section>
+    <section id="page-methode" class="page" hidden></section>
+  </main>
+
+  <footer class="footer">Prototype de recherche — ne prend aucune décision bancaire réelle. · BANKING77 (CC BY 4.0)</footer>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
