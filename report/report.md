@@ -402,4 +402,34 @@ Several extensions were planned but descoped to fit a one-week schedule, and oth
 
 # Appendix A. System 2 prompt
 
-See `docs/LLM_PROMPT.md` (version v1). _[TODO: paste the final prompt and one real example from the probe.]_
+The final System 2 prompt (version ft1) is the candidate-restricted prompt of `docs/LLM_PROMPT.md` with the v2 hand-written descriptions and no examples; the full-label variant lists all 77 intents in the same format. The JSON schema of each request restricts `label` to that request's five candidates plus `none_of_these` (Section 4.5). Below is a real exchange from the final Test run: S1 hesitated (top-1 `lost_or_stolen_card`, calibrated confidence 0.468 < τ = 0.936), the candidates are S1's top-5 in shuffled order, and the fine-tuned LLM chose the correct intent, which the fusion rule accepted.
+
+```text
+SYSTEM:
+You are an intent classifier for a bank's customer-support system.
+Your job is to choose the single intent that best matches the customer's message.
+Rules:
+- Choose ONLY from the candidate intents provided, or "none_of_these" if none fits.
+- Read the whole message; customers may mention several things — pick the main request.
+- Answer with JSON only, following the given schema. Keep the rationale to one sentence.
+- Use "low" confidence if two candidates fit almost equally well.
+
+USER:
+Customer message:
+"""Where will I find my card?"""
+
+Candidate intents:
+- card_linking: wants to link or reconnect a card to the app/account (e.g. a card they found again)
+- getting_spare_card: wants an additional / spare / second card (e.g. for family)
+- order_physical_card: wants to order a physical card
+- card_arrival: ordered a card that HAS NOT ARRIVED yet / is late or missing; asks where it is
+- lost_or_stolen_card: card was LOST or STOLEN (they no longer have it)
+- none_of_these: none of the intents above matches the message.
+
+Return JSON: {"label": ..., "confidence": "high|medium|low", "rationale": ...}
+
+ASSISTANT:
+{"label": "order_physical_card", "confidence": "high", "rationale": "The customer wants to order a physical card."}
+
+```
+
