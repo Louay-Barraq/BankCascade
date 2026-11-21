@@ -65,27 +65,30 @@ Code, configs, docs and small results go through git. Data, models and the LLM c
 | [docs/HANDOFF.md](docs/HANDOFF.md) | Project state and next steps for whoever continues |
 
 ## Results
-Status 21 Nov 2026 — static experiment done; learning loop (rounds) not run yet. 1 seed.
-Frozen setup (D-017): S1 = DistilBERT (8 epochs), τ for 25 % escalation, System 2 = qwen2.5:7b-instruct zero-shot with prompt v2 (top-5 candidates).
+Status 21 Nov 2026 — final static experiment done; learning loop (rounds) running. 1 seed.
+Final setup (D-018): S1 = DistilBERT (8 epochs), τ for 25 % escalation (chosen on Calibration), System 2 = **Qwen2.5-7B fine-tuned with QLoRA** on the training messages (`bankcascade-qwen7b`, top-5 candidates), trust rules compared below.
 
-**Static experiment on the official Test set** (3,080 messages; B and B′ on a stratified 770-message subsample) — run `results/20261120-193220_default_run-static`:
+**Static experiment on the official Test set** (3,080 messages) — run `results/20261121-052323_final_run-static`:
 
-| System | Accuracy on decided | Accuracy, deferred = wrong | Sent to LLM | Sent to human | Cost / 1k msgs* | Mean latency |
-|---|---|---|---|---|---|---|
-| A — TF-IDF | 0.864 | 0.864 | 0 % | 0 % | $0 | 1 ms |
-| A′ — DistilBERT alone | **0.913** | **0.913** | 0 % | 0 % | $0 | 75 ms |
-| B′ — LLM alone, top-5 candidates | 0.834 | 0.816 | 100 % | 2.2 % | $0.111 | 5.4 s |
-| B — LLM alone, all 77 intents | 0.670 | 0.669 | 100 % | 0.1 % | $0.276 | 12.8 s |
-| E — calibrated cascade (self-confidence rule) | 0.910 | 0.900 | 25.7 % | 1.1 % | $0.029 | 1.4 s |
-| D — raw-confidence cascade | 0.910 | 0.900 | 25.8 % | 1.1 % | $0.029 | 1.4 s |
-| E′ — calibrated cascade (agreement rule) | **0.966** | 0.869 | 25.7 % | **10.1 %** | $0.029 | 1.4 s |
-| C — random escalation | 0.893 | 0.889 | 25.7 % | 0.5 % | $0.029 | 1.4 s |
+| System | Accuracy on decided | Accuracy, deferred = wrong | Sent to human | Cost / 1k msgs* | Mean latency |
+|---|---|---|---|---|---|
+| A — TF-IDF | 0.864 | 0.864 | 0 % | $0 | 1 ms |
+| A′ — DistilBERT alone | 0.913 | 0.913 | 0 % | $0 | 70 ms |
+| B′ — fine-tuned LLM alone, top-5 † | 0.923 | 0.901 | 2.3 % | $0.063 | 2.9 s |
+| B — zero-shot LLM alone, 77 intents † ‡ | 0.670 | 0.669 | 0.1 % | $0.276 | 12.8 s |
+| C — random escalation | 0.911 | 0.908 | 0.3 % | $0.016 | 0.8 s |
+| E — calibrated cascade, self-confidence rule | 0.928 | 0.914 | 1.5 % | $0.016 | 0.8 s |
+| **E″ — calibrated cascade, fusion rule** | 0.922 | **0.922** | **0 %** | $0.016 | 0.8 s |
+| E‴ — fusion + 5 % human budget | 0.944 | 0.906 | 4.1 % | $0.016 | 0.8 s |
+| E′ — agreement rule | **0.958** | 0.885 | 7.7 % | $0.016 | 0.8 s |
 
-\*Estimated as if the LLM were a cheap hosted model; locally it is free but slow.
+\*Estimated as if the LLM were a cheap hosted model. † on a stratified 770-message subsample (DistilBERT alone there: 0.904). ‡ zero-shot run of 20 Nov.
 
-In short: the small model alone is already strong (91.3 %). Sending its least-confident quarter to the LLM does **not** raise accuracy (0.910), because the LLM is right on only ~68 % of those hard messages. Accepting the LLM only when it **agrees** with the small model gives 96.6 % accuracy on what is decided, at the price of 10 % of messages going to a human. Choosing *which* messages to escalate by confidence clearly beats choosing at random (0.910 vs 0.893), and any cascade is ~90 % cheaper and ~9× faster than using the LLM for everything. Temperature scaling changes nothing for this model (it is already calibrated, T ≈ 0.99).
+In short: DistilBERT alone is already strong (91.3 %). On the quarter of messages it is unsure about, the LLM is right as often as DistilBERT (≈ 70 %) but on *different* messages. Simply believing the LLM (E) therefore gains nothing overall (+0.06 points, not significant). The **fusion rule** — the LLM's choice wins unless DistilBERT is clearly more confident in its own answer — turns that complementarity into **92.2 % with no message sent to a human** (+0.9 points, McNemar p = 0.0015). Sending contested messages to a human raises accuracy on what is automated (94–96 %) at the price of 4–8 % human work. Escalating at random is worse than not escalating (H2), temperature scaling changes nothing for this model (T ≈ 0.99), and every cascade costs ~74 % less than the LLM alone with a quarter of its latency.
 
-Model choices, all made on Calibration only (details in `docs/DECISIONS.md`): RoBERTa-base gained +0.3 points over DistilBERT (kept DistilBERT, D-015); prompt v2 raised the LLM from 0.549 to 0.584 on the escalated set (D-014); a QLoRA fine-tuned Qwen2.5-3B did not help (D-016). Zero-shot qwen3.5 / gemma4 / llama3.1 and a fine-tuned 7B are being compared on 21 Nov.
+All model and rule choices were made on Calibration (`docs/DECISIONS.md`): DistilBERT kept over RoBERTa (D-015); prompt v2 (D-014); System 2 chosen among five LLMs by a rule fixed in advance — the fine-tuned 7B (0.621 on the escalated Calibration messages) beat zero-shot Qwen2.5-7B (0.584), Gemma 4 E4B (0.589) and Llama 3.1 8B (0.555) (D-018); fusion rule found on the Calibration probes (D-018).
+
+**Web app:** `python -m cascade.cli serve` → http://127.0.0.1:8000 — animated journey of a message through the cascade, results, a parameter laboratory (τ, trust rule, fusion weight, human budget replayed live) and the method. `--no-live` serves the pre-computed data only (no GPU needed).
 
 ## Team
 _Names and roles._
