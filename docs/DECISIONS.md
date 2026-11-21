@@ -127,3 +127,20 @@ Decision: System 2 stays **qwen2.5:7b-instruct, zero-shot, prompt v2** (`config/
 Decision (team, 2026-11-20): (1) **Freeze**: S1 = DistilBERT 8 epochs (D-015); System 2 = qwen2.5:7b-instruct zero-shot, **prompt v2** (D-014/D-016), now the defaults in `config/default.yaml` (`prompt_version: v2`, `few_shot_examples_per_label: 4`, `paths.label_descriptions: config/label_descriptions_v2.yaml`). (2) **Both trust rules are reported**: `run-static` adds **E′** = the calibrated cascade with the other trust rule (agreement when the config uses self-confidence), served from the same LLM cache at no extra cost; the main table shows E (self-confidence, as specified) and E′ (agreement) side by side, and the accuracy-vs-deferral trade-off is a finding. (3) **B/B′ budget**: `eval.llm_only_max_items: 770` — a stratified Test subsample with 10 messages per intent (seed 42); A′, E and E′ are also reported on exactly that subsample (rows tagged `[B subsample]`), so the LLM-only comparison is like-for-like.
 Optional follow-up agreed in principle: a 7B QLoRA fine-tune may run on Kaggle in parallel; it replaces the frozen System 2 only if its escalated-set accuracy beats 0.584 by **≥ 3 points** (rule fixed before seeing the result), in which case the LLM parts of `run-static` are rerun.
 Consequences: PRD open question on B's budget is closed; with 1 seed and n = 770 the B/B′ numbers carry roughly ±1.5–2 points of sampling error — say so in the report.
+
+## D-018 — System 2 = fine-tuned Qwen2.5-7B; fusion trust rule; final static settings (2026-11-21)
+Context: D-017 pre-registered the rule "a candidate replaces qwen2.5:7b + prompt v2 only if its LLM accuracy on the 375 escalated Calibration items is ≥ 0.614". Candidates probed the night of 21 Nov (same probe, candidates mode, `think=false` for thinking models):
+
+| System 2 | LLM acc. | Latency | Rule |
+|---|---|---|---|
+| **bankcascade-qwen7b** (QLoRA, 2 epochs, no packing, prompt ft1) | **0.621** | 2.9 s | ✓ |
+| gemma4:e4b (zero-shot, v2) | 0.589 | 2.6 s | ✗ |
+| qwen2.5:7b (zero-shot, v2, frozen in D-017) | 0.584 | 5.4 s | — |
+| llama3.1:8b (zero-shot, v2) | 0.555 | 6.3 s | ✗ |
+| qwen3.5:9b (zero-shot, v2) | — | ~15 s (does not fit 6 GB; run died at 47/375) | ✗ |
+
+Decision 1: **System 2 = `bankcascade-qwen7b`** (`config/final.yaml`). Fine-tuning helped at 7B (+3.7 points over zero-shot 7B) where it did not at 3B (D-016), and it halves the latency (no few-shot examples in the prompt).
+
+Finding / decision 2 — **fusion trust rule** (`llm.trust_rule: fusion`, `routing/fusion.py`, tests). On an escalated message, S1's top-1 label competes with the LLM's label: score(S1) = p_S1(top-1), score(LLM) = p_S1(LLM label) + w; the higher score wins; no usable LLM answer → S1's label; optional deferral below a score threshold. w = **0.5**, chosen on the Calibration probes (grid 0, 0.1, 0.2, 0.3, 0.5, 1.0; best for both 7B variants). Calibration, all 1,500 items: S1 alone 0.894; self-confidence 0.892; agreement 0.955 on decided at 11.7 % deferred; **fusion 0.905 with 0 % deferred** (FT 7B; 0.904 with zero-shot 7B, 0.907 with gemma4 — with fusion the choice of LLM matters little); fusion with a 5 % human budget 0.929 on decided (threshold `fusion_min_score` = **0.7429**, the 5 % quantile of the fusion score on the FT-7B probe). It exploits the complementarity found in D-011: when the two disagree, S1's own probability of the LLM's label says whether the LLM is plausibly right.
+Decision 3: run-static reports E (self-confidence, the rule as specified), E′ (agreement), **E″ (fusion)** and **E‴ (fusion + 5 % budget)** on the same cached answers. Baseline B (77 labels) is not rerun with the fine-tuned model (never trained on that prompt; ~1.5 h): B is quoted from run `20261120-193220` (zero-shot 7B, 0.670), labelled as such (`eval.run_llm_only_full: false`).
+Consequences: the main H1 test uses E as pre-specified; E″ is reported as the improvement found on Calibration (a post-hoc rule, chosen without Test). The learning loop (`run-rounds`) uses the configured rule (self-confidence) for its own decisions, as in the protocol.

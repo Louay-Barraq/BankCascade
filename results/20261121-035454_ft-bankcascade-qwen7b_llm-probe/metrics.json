@@ -1,0 +1,53 @@
+{
+  "n": 375,
+  "llm_model": "bankcascade-qwen7b",
+  "top_k": 5,
+  "s1_accuracy": 0.6373333333333333,
+  "s1_top5_recall": 0.936,
+  "s1_conf_max_in_probe": 0.9324348792572122,
+  "cache_hits": 0,
+  "cache_misses": 375,
+  "cand_accuracy": 0.6213333333333333,
+  "cand_invalid_rate": 0.0,
+  "cand_none_rate": 0.09333333333333334,
+  "cand_accuracy_answered": 0.6852941176470588,
+  "cand_trusted_rate": 0.9066666666666666,
+  "cand_accuracy_trusted": 0.6852941176470588,
+  "cand_latency_mean_ms": 2902.415346400211,
+  "complementarity": {
+    "both_right": 183,
+    "s1_only_right": 56,
+    "llm_only_right": 50,
+    "both_wrong": 86,
+    "oracle_accuracy": 0.7706666666666667,
+    "agree_rate": 0.6133333333333333,
+    "accuracy_when_agree": 0.7956521739130434,
+    "s1_accuracy_when_disagree": 0.38620689655172413,
+    "llm_accuracy_when_disagree": 0.3448275862068966
+  },
+  "calib_n": 1500,
+  "cascade_estimate": {
+    "self_confidence": {
+      "coverage": 0.9766666666666667,
+      "deferral_rate": 0.023333333333333317,
+      "accuracy_on_decided": 0.9112627986348123,
+      "accuracy_escalated_decided": 0.6852941176470588,
+      "correct_over_all": 0.89
+    },
+    "agreement": {
+      "coverage": 0.9033333333333333,
+      "deferral_rate": 0.09666666666666668,
+      "accuracy_on_decided": 0.948339483394834,
+      "accuracy_escalated_decided": 0.7956521739130434,
+      "correct_over_all": 0.8566666666666667
+    },
+    "s1_only": {
+      "coverage": 1.0,
+      "deferral_rate": 0.0,
+      "accuracy_on_decided": 0.894,
+      "accuracy_escalated_decided": 0.6373333333333333,
+      "correct_over_all": 0.894
+    }
+  },
+  "go": false
+}
