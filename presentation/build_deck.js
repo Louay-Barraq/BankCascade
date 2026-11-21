@@ -219,7 +219,7 @@ const BUBBLES = [
 ];
 slides.push({
   layout: "BC_CONTENT", title: "Chaque jour, des milliers de messages à orienter",
-  notes: "[A · 0:50] Une banque reçoit chaque jour des milliers de messages écrits. Avant de répondre, il faut reconnaître l'intention du client pour l'envoyer au bon service. Certains messages sont simples ; d'autres hésitent entre deux intentions proches, comme le troisième. Nous utilisons BANKING77 : 13 083 vrais messages et 77 intentions.",
+  notes: "[A · 0:35] Une banque reçoit chaque jour des milliers de messages écrits. Pour répondre, il faut d'abord reconnaître l'intention du client. Certains messages sont simples ; d'autres hésitent entre deux intentions proches, comme le troisième. Nous utilisons BANKING77 : 13 083 vrais messages, 77 intentions.",
   els: [
     ...kicker("01", "Introduction", "A"), ...miniPipeline([]),
     ...BUBBLES.map(([msg, lab], i) => card([
@@ -236,7 +236,7 @@ slides.push({
 // 3 — Problématique [A]
 slides.push({
   layout: "BC_CONTENT", title: "Deux options, chacune avec son défaut",
-  notes: "[A · 0:50] Deux solutions existent. Un petit modèle spécialisé : très rapide, presque gratuit, mais il se trompe parfois avec assurance. Un grand modèle de langage : il raisonne mieux sur les cas ambigus, mais il est lent — environ 7 secondes par message sur notre machine — et coûteux à grande échelle. Notre question : obtenir la qualité du LLM là où elle compte, au coût du petit modèle partout ailleurs.",
+  notes: "[A · 0:35] Deux options. Un petit modèle spécialisé : rapide et presque gratuit, mais il se trompe parfois avec assurance. Un grand modèle de langage : meilleur sur les cas ambigus, mais lent et coûteux. Notre question : la qualité du LLM là où elle compte, le coût du petit modèle partout ailleurs.",
   els: [
     ...kicker("02", "Problématique", "A"), ...miniPipeline(["s1", "llm"]),
     card([
@@ -356,7 +356,7 @@ const APPROACHES = [
 ];
 slides.push({
   layout: "BC_CONTENT", title: "Avantages et inconvénients de chaque approche",
-  notes: "[A · 1:00] Comparons. Le petit modèle seul est rapide et peu coûteux, mais il ne sait pas dire « je ne sais pas ». Le LLM seul est lent et cher. Le routage appris, comme RouteLLM ou le learning to defer, est efficace mais demande des données d'experts ou de préférences pour l'entraîner. Notre cascade garde les avantages du petit modèle, s'abstient via la file humaine, explique chaque décision, et s'améliore avec la boucle d'apprentissage. Sa précision, elle, se mesure — c'est la partie expérimentale.",
+  notes: "[A · 0:40] Comparons. Le petit modèle seul est rapide mais ne sait pas dire « je ne sais pas ». Le LLM seul est lent et cher. Le routage appris demande des données d'experts. Notre cascade garde la vitesse du petit modèle, s'abstient grâce à la file humaine, explique chaque décision et s'améliore avec la boucle. Sa précision se mesure : c'est la partie expérimentale.",
   els: [
     ...kicker("05", "Étude comparative", "A"), ...miniPipeline(["s1", "llm", "hum"]),
     el((s, dx = 0, dy = 0) => {
@@ -384,7 +384,7 @@ slides.push({
 // 7 — Notre solution [A]  (the mini pipeline grows into the big diagram via Morph)
 slides.push({
   layout: "BC_CONTENT", title: "Notre solution : une cascade calibrée",
-  notes: "[A · 1:00] Voici notre solution. Chaque message passe d'abord par le modèle rapide. Si sa confiance calibrée dépasse le seuil τ, on accepte sa réponse : c'est le cas d'environ 75 % des messages. Sinon, le LLM choisit parmi les 5 propositions du modèle rapide, avec une réponse JSON contrainte. Si la réponse est invalide ou peu sûre, le message part chez un conseiller. Enfin, les cas difficiles bien étiquetés par le LLM servent à réentraîner le modèle rapide, tour après tour.",
+  notes: "[A · 0:30] Notre solution en une image : le modèle rapide d'abord ; s'il hésite, le LLM ; si personne n'est sûr, un conseiller. Et les cas difficiles réentraînent le modèle rapide, tour après tour. Suivons un message pour voir chaque étape.",
   els: [
     ...kicker("05", "Étude comparative", "A"),
     ...ROUTES.flatMap((r, i) => {
@@ -454,7 +454,7 @@ const msgBubble = (x, y, w = 4.6) => card([{ text: `« ${EX.text} »`, options: 
 
 slides.push({
   layout: "BC_CONTENT", title: "Suivons un message : le modèle rapide",
-  notes: `[A · 0:20] Suivons un vrai message du jeu de test : « ${EX.text} ». Le modèle rapide propose ${EX.trace.s1_topk[0]} avec une confiance calibrée de ${pct(EX.trace.s1_conf)} — bien en dessous du seuil τ = ${pct(TAU)}. Il hésite entre plusieurs intentions : le message est escaladé.`,
+  notes: `[A · 0:15] Suivons un vrai message du jeu de test : « ${EX.text} ». Le modèle rapide propose ${EX.trace.s1_topk[0]} avec une confiance calibrée de ${pct(EX.trace.s1_conf)} — bien en dessous du seuil τ = ${pct(TAU)}. Il hésite entre plusieurs intentions : le message est escaladé.`,
   els: [
     ...kicker("05", "Étude comparative", "A"),
     ...pipeline(1.6, 1.04, -2.01),
@@ -476,7 +476,7 @@ slides.push({
 
 slides.push({
   layout: "BC_CONTENT", title: "Suivons un message : le LLM",
-  notes: `[A · 0:20] Le LLM reçoit le message et les 5 propositions, dans un ordre mélangé pour ne pas l'influencer. Il répond en JSON contraint : ${EX.trace.llm_label}, avec une justification d'une phrase. Différent du premier choix du modèle rapide.`,
+  notes: `[A · 0:15] Le LLM reçoit le message et les 5 propositions, dans un ordre mélangé pour ne pas l'influencer. Il répond en JSON contraint : ${EX.trace.llm_label}, avec une justification d'une phrase. Différent du premier choix du modèle rapide.`,
   els: [
     ...kicker("05", "Étude comparative", "A"),
     ...pipeline(1.6, -2.09, -2.01, [0]),
@@ -516,7 +516,7 @@ slides.push(divider("06", "Partie expérimentale", "Prénom A", "[A · 0:03] Pla
 const SPLITS = [["Entraînement", 6001, C.s1], ["Calibration", 1500, C.teal], ["Flux (4 tours)", 2502, C.llm]];
 slides.push({
   layout: "BC_CONTENT", title: "Protocole : rien n'est réglé sur le test",
-  notes: "[A · 0:40] Notre protocole. Le jeu d'entraînement officiel est découpé en trois : entraînement, calibration — qui sert uniquement à choisir la température et le seuil — et un flux simulé pour la boucle. Le test officiel ne sert qu'au rapport final. Trois règles : aucune fuite entre partitions, vérifiée dans le code ; tout réglage se fait sur la calibration ; et un message transmis à un humain n'est jamais compté comme correct.",
+  notes: "[A · 0:30] Notre protocole. Les données d'entraînement sont découpées en entraînement, calibration — pour régler le seuil, la température et la règle — et un flux pour la boucle. Le test officiel ne sert qu'au rapport. Aucune fuite, rien n'est réglé sur le test, et un message transmis à un humain ne compte jamais comme juste.",
   els: [
     ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1"]),
     ...(() => {
@@ -556,7 +556,7 @@ const TILES = [
 ];
 slides.push({
   layout: "BC_CONTENT", title: "Le modèle rapide : précis, rapide, déjà bien calibré",
-  notes: "[A · 0:50] Le modèle rapide atteint 89,4 % de précision, avec seulement 5 400 messages d'entraînement — les autres sont réservés à la calibration et au flux. La bonne réponse est dans ses 5 premières propositions dans 98 % des cas : c'est ce qui permet de restreindre le LLM à 5 choix. Il répond en 20 millisecondes sur CPU. Surprise : entraîné 8 époques, il est déjà presque calibré ; la calibration aidait beaucoup plus à 5 époques.",
+  notes: "[A · 0:25] Le modèle rapide : 89,4 % sur la calibration avec seulement 5 400 exemples d'entraînement ; la bonne réponse est dans ses 5 propositions dans 98 % des cas, et il répond en 20 millisecondes. Entraîné 8 époques, il est déjà presque calibré.",
   els: [
     ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1"]),
     ...TILES.map(([lab, num, sub], i) => card([
@@ -574,8 +574,8 @@ slides.push({
 slides.push({
   layout: "BC_CONTENT", title: "Le LLM là où le modèle rapide hésite",
   notes: PROBE
-    ? `[A · 0:50] Avant de tout construire, nous avons vérifié que le LLM apporte quelque chose là où il intervient : sur les 200 messages de calibration où le modèle rapide est le moins sûr. Le modèle rapide y obtient ${pct(PROBE.s1_accuracy)}. Le LLM, limité à ses 5 propositions, obtient ${pct(PROBE.cand_accuracy)} ; avec les 77 intentions, ${pct(PROBE.full_accuracy)}. Décision selon notre critère : ${PROBE.go ? "GO" : "NO-GO"}. Mais les erreurs sont complémentaires : chacun a raison seul sur ${PROBE.complementarity ? PROBE.complementarity.s1_only_right : "?"} messages, et quand ils sont d'accord ils ont raison à ${PROBE.complementarity ? pct(PROBE.complementarity.accuracy_when_agree) : "?"}. Le LLM apporte donc une information — c'est la règle de confiance qu'il faut améliorer.`
-    : "[A · 0:50] Résultat du test de faisabilité (llm-probe) — à compléter.",
+    ? `[A · 0:30] D'abord, un test de faisabilité sur les 200 messages de calibration où le modèle rapide est le moins sûr. Le modèle rapide y obtient ${pct(PROBE.s1_accuracy)}. Le LLM, limité à ses 5 propositions, obtient ${pct(PROBE.cand_accuracy)} ; avec les 77 intentions, ${pct(PROBE.full_accuracy)}. Décision selon notre critère : ${PROBE.go ? "GO" : "NO-GO"}. Mais les erreurs sont complémentaires : chacun a raison seul sur ${PROBE.complementarity ? PROBE.complementarity.s1_only_right : "?"} messages, et quand ils sont d'accord ils ont raison à ${PROBE.complementarity ? pct(PROBE.complementarity.accuracy_when_agree) : "?"}. Le LLM apporte donc une information — c'est la règle de confiance qu'il faut améliorer.`
+    : "[A · 0:30] Résultat du test de faisabilité (llm-probe) — à compléter.",
   els: [
     ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1", "llm"]),
     PROBE ? el((s, dx = 0, dy = 0) => s.addChart(pres.ChartType.bar, [{
@@ -674,7 +674,7 @@ slides.push({
 // 12 — Boucle d'apprentissage [A]  (results pending)
 slides.push({
   layout: "BC_CONTENT", title: "La boucle d'apprentissage, tour après tour",
-  notes: "[A · 0:40] À compléter après run-rounds : part des messages traités par le modèle rapide, par le LLM et par un humain, du tour 0 au tour 4 ; bruit des étiquettes du LLM.",
+  notes: "[A · 0:30] À compléter après run-rounds : part des messages traités par le modèle rapide, par le LLM et par un humain, du tour 0 au tour 4.",
   els: [
     ...kicker("06", "Partie expérimentale", "A"), ...miniPipeline(["s1", "llm", "hum"]),
     card([{ text: "Résultats en cours — run-rounds", options: { fontSize: 18, bold: true, color: C.text2, breakLine: true } },
