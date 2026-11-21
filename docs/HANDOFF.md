@@ -5,9 +5,27 @@ Windows 10 desktop. It is meant to be **self-contained**: the previous session's
 travel, so everything that matters is here. Verify anything before acting on it — files win over
 this document if they disagree.
 
-Reading order: this file → `CLAUDE.md` (project rules) → `docs/DECISIONS.md` (D-001 … D-012) →
+Reading order: this file → `CLAUDE.md` (project rules) → `docs/DECISIONS.md` (D-001 … D-017) →
 `docs/TASKS.md` → the doc relevant to your task (`PRD.md`, `TECHNICAL_SPEC.md`, `EXPERIMENTS.md`,
 `LLM_PROMPT.md`, `SETUP_WINDOWS.md`, `design/DESIGN_BOOK.md`).
+
+---
+
+## 0. Update — 21 Nov 2026 (desktop session). Read this first; §3, §7, §13–14 below are from 20 Nov.
+
+Done on the desktop (decisions D-013 … D-017 in `docs/DECISIONS.md`):
+- **Steps 0–2 of §14 done.** Desktop LLM latency measured (D-013: 3.7 s top-5 / 7.4 s 77-label; 7B runs 84 % GPU).
+- **Probe redefined** on the **375** least-confident Calibration items (= the 25 % the cascade escalates), with a cascade-level estimate per trust rule. Prompt **v2** (hand-written descriptions for all 77 intents, 4 examples) lifts the LLM from 0.549 to **0.584**, still below S1's 0.637 there; new `llm.trust_rule: agreement` (D-014).
+- **S1 encoder:** RoBERTa-base 0.897 vs DistilBERT 0.894 on Calibration → keep DistilBERT; DeBERTa-v3 diverged (D-015).
+- **Fine-tuned System 2** (QLoRA on Kaggle, `docs/FINETUNE_KAGGLE.md`): 3B gained only +1.1 points over zero-shot 3B (D-016). A 7B fine-tune (2 epochs, no packing) is imported as `bankcascade-qwen7b`.
+- **Freeze (D-017):** prompt v2 is the default in `config/default.yaml`; `run-static` reports E (self-confidence) and E′ (agreement); B/B′ on a stratified 770 Test subsample.
+- **run-static done** → `results/20261120-193220_default_run-static`: A′ 0.913 · E 0.910 · E′ 0.966 (10.1 % to humans) · C 0.893 · B′ 0.834 · B 0.670; D = E (T ≈ 0.99). Summary in `README.md` → Results.
+- Tools added: `export-ft-data`, `llm.think` (thinking models), `scripts/run_logged.ps1` + `watch_log.ps1` (background runs with a read-only watcher — a clicked console window pauses a job on Windows), `scripts/probe_candidates.ps1`, `scripts/import_ft_model.ps1`, `scripts/probe.ps1`.
+
+In progress / next:
+1. **System 2 candidates** (running 21 Nov, `logs/candidates.log`): fine-tuned 7B, zero-shot qwen3.5:9b, gemma4:e4b, llama3.1:8b on the 375-item probe. Pre-set rule: replace qwen2.5:7b + prompt v2 only if escalated-set LLM accuracy **≥ 0.614**; if one does, rerun the LLM parts of `run-static` with it.
+2. **`run-rounds`** (learning loop, ~4 h): `.\scriptsun_logged.ps1 -Name rounds run-rounds --config config/desktop.yaml --set llm.concurrency=1 --set llm.timeout_s=120`.
+3. Then §14 steps 5–7 (report §6–7, deck slides 11–12, demo). Slide 10 is pinned to the reference probe (`BANKCASCADE_PROBE_RUN` in `build_deck.js`).
 
 ---
 
